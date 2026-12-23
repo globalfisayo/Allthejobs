@@ -1,0 +1,86 @@
+// node tests/browser.cjs [name...] : drives the real page in Chromium. Needs Playwright.
+const { chromium } = require('playwright'), http = require('http'), fs = require('fs'), path = require('path'), assert = require('assert');
+const ROOT = path.join(__dirname, '..'), TYPES = { '.js': 'text/javascript', '.html': 'text/html', '.json': 'application/json', '.css': 'text/css', '.svg': 'image/svg+xml', '.webp': 'image/webp' };
+const server = http.createServer((q, a) => { let u = decodeURIComponent(q.url.split('?')[0]); if (u.endsWith('/')) u += 'index.html'; fs.readFile(path.join(ROOT, u), (e, d) => { a.writeHead(e ? 404 : 200, { 'content-type': TYPES[path.extname(u)] || 'application/octet-stream' }); a.end(e ? '' : d); }); });
+
+const at = (p, layer, id) => p.evaluate(([l, i]) => { const s = mandate.scene, f = s.byId.get(l + ':' + i), a = s.where(l, f), q = s.view.project(a.lon, a.lat, 0); return [q.x, q.y]; }, [layer, id]);
+const rest = p => p.waitForFunction('!mandate.scene.view.moving && !mandate.scene.goal', null, { timeout: 30000 });
+const h2 = p => p.locator('#body h2').innerText();
+
+const tests = {
+  async map(p) { // hover, click, escape, drag, wheel
+    await p.evaluate('mandate.scene.setSpin(false)'); await rest(p);
+    await p.mouse.move(...await at(p, 'africa', 'KEN')); await p.waitForTimeout(150);
+    assert.match(await p.locator('#tip.on').innerText(), /Kenya[\s\S]*Ruto/); await p.mouse.down(); await p.mouse.up(); await rest(p);
+    assert.equal(await h2(p), 'Kenya'); assert.equal(new URL(p.url()).hash, '#ken');
+    await p.keyboard.press('Escape'); await rest(p); assert.equal(await h2(p), 'Who governs Africa');
+    const a = await p.evaluate('mandate.scene.view.lon'); await p.mouse.move(450, 400); await p.mouse.down(); await p.mouse.move(300, 400, { steps: 6 }); await p.mouse.up(); await rest(p);
+    assert(await p.evaluate('mandate.scene.view.lon') - a > 10, 'dragging left should turn the globe east');
+    const d = await p.evaluate('mandate.scene.view.dist'); await p.mouse.wheel(0, 300); await p.waitForTimeout(100); await rest(p); assert(await p.evaluate('mandate.scene.view.dist') > d * 1.2, 'wheel zooms out');
+  },
+  async deeper(p) { // zooming in opens Nigeria, then a state; zooming out climbs back
+    await p.evaluate('mandate.scene.setSpin(false)'); await rest(p);
+    const [x, y] = await at(p, 'africa', 'NGA'), m = await p.evaluate('mandate.scene.middle()'); await p.mouse.move(x, y); await p.mouse.down(); await p.mouse.move(...m, { steps: 5 }); await p.waitForTimeout(120); await p.mouse.up(); await rest(p);
+    await p.mouse.move(...m); await p.mouse.wheel(0, -1450); await p.waitForFunction("location.hash==='#nga'", null, { timeout: 15000 }); assert.equal(await h2(p), 'Nigeria');
+    await p.mouse.wheel(0, -1500); await p.waitForFunction("location.hash.startsWith('#ng-')", null, { timeout: 15000 });
+    await p.mouse.wheel(0, 1500); await p.waitForTimeout(150); await p.mouse.wheel(0, 1200); await p.waitForFunction("/^#nga|^#africa/.test(location.hash)", null, { timeout: 15000 });
+  },
+  async flat(p) { // the flat map wraps for ever
+    await p.evaluate('mandate.scene.setSpin(false)'); await p.click('[data-view="2d"]'); await rest(p); assert.equal(await p.evaluate('mandate.scene.view.k'), 0);
+    await p.evaluate("mandate.go('#world')"); await rest(p);
+    const from = await p.evaluate('mandate.scene.view.lon'); for (let i = 0; i < 6; i++) { await p.mouse.move(520, 450); await p.mouse.down(); await p.mouse.move(60, 450, { steps: 3 }); await p.waitForTimeout(90); await p.mouse.up(); await rest(p); }
+    const lon = await p.evaluate('mandate.scene.view.lon'); assert(lon >= -180 && lon <= 180 && lon !== from); await p.evaluate("mandate.go('#africa')"); await rest(p);
+    await p.mouse.move(...await at(p, 'africa', 'TCD')); await p.waitForTimeout(150); assert.match(await p.locator('#tip.on').innerText(), /Chad/);
+    await p.click('[data-view="3d"]'); await rest(p); assert.equal(await p.evaluate('mandate.scene.view.k'), 1);
+  },
+  async nigeria(p) { // states, chambers, party filter, seats, search
+    await p.evaluate("mandate.go('#nga')"); await rest(p); await p.mouse.move(...await at(p, 'states', 'KN')); await p.waitForTimeout(150); assert.match(await p.locator('#tip.on').innerText(), /Kano/);
+    await p.mouse.down(); await p.mouse.up(); await rest(p); assert.equal(await h2(p), 'Kano'); assert.equal(await p.locator('#body [id^="seat-KN-S"]').count(), 3);
+    await p.click('#body [data-act=chamber][data-key=house]'); assert.equal(await p.locator('#body [id^="seat-KN-H"]').count(), 24);
+    await p.mouse.move(...await at(p, 'house', 'KN-H05')); await p.waitForTimeout(150); assert((await p.locator('#tip.on').innerText()).length > 10);
+    await p.evaluate("mandate.go('#nga-assembly')"); await p.click('#body [data-act=chamber][data-key=senate]'); assert.equal(await p.locator('.hemi circle').count(), 109);
+    await p.click('#body [data-act=chamber][data-key=house]'); assert.equal(await p.locator('.hemi circle').count(), 360);
+    const adc = await p.locator('#body .key[data-key=ADC] .n').innerText(); await p.click('#body .key[data-key=ADC]'); assert.equal(await p.locator('#members .item').count(), +adc);
+    await p.keyboard.press('/'); await p.keyboard.type('akpabio'); await p.waitForTimeout(80); assert.match(await p.locator('#hits').innerText(), /Akpabio/i); await p.keyboard.press('Enter'); await rest(p); assert.match(new URL(p.url()).hash, /^#ng/);
+  },
+  async words(p) { // every page in both languages, with nothing missing
+    for (const l of ['en', 'fr']) {
+      await p.click(`[data-lang=${l}]`);
+      const bad = await p.evaluate(() => {
+        const out = [], look = h => { mandate.go(h, { fly: false }); for (const el of [document.querySelector('#body'), document.querySelector('#legend'), document.querySelector('#crumbs')]) { const m = /undefined|NaN|\bnull\b|\[object|Invalid|\{\w+\}/.exec(el.innerText + [...el.querySelectorAll('[aria-label],[title]')].map(x => [x.getAttribute('title'), x.getAttribute('aria-label')].join(' ')).join(' ')); if (m) out.push(h + ': ' + m[0]); } };
+        look('#africa'); look('#esh'); for (const c of mandate.db.countries) look('#' + c.iso3.toLowerCase()); for (const t of ['', '-states', '-assembly', '-elections', '-history']) look('#nga' + t); for (const c of ['senate', 'house']) { mandate.ui.chamber = c; look('#nga-assembly'); for (const s of mandate.db.states) look('#ng-' + s.slug); } return out;
+      });
+      assert.equal(bad.join('; '), '', l);
+    }
+    assert.equal(await p.evaluate('document.documentElement.lang'), 'fr');
+    const same = await p.evaluate(async () => { const { keys } = await import('./js/i18n.js'); return Object.entries(keys).filter(([, v]) => v.length !== 2 || !v[0] || !v[1]).map(([k]) => k); }); assert.deepEqual(same, []);
+  },
+  async phone(p) { // the sheet moves, nothing spills sideways
+    await p.evaluate('mandate.scene.setSpin(false)'); await rest(p); assert(await p.evaluate('document.documentElement.scrollWidth <= innerWidth')); assert.equal(await p.evaluate('document.body.dataset.sheet'), 'half');
+    await p.tap('#grip'); await p.waitForTimeout(500); assert.equal(await p.evaluate('document.body.dataset.sheet'), 'full'); await p.tap('#grip'); await p.waitForTimeout(500);
+    const [x, y] = await at(p, 'africa', 'DZA'); await p.touchscreen.tap(x, y); await rest(p); assert.equal(await h2(p), 'Algeria');
+    const wide = await p.evaluate(() => { const b = document.querySelector('#body'); const out = []; for (const h of ['#africa', '#nga', '#nga-assembly', '#nga-elections', '#ng-lagos', '#cod']) { mandate.go(h, { fly: false }); if (b.scrollWidth > b.clientWidth) out.push(h); } return out; }); assert.deepEqual(wide, []);
+    await p.tap('#q'); await p.waitForTimeout(200); await p.fill('#q', 'maroc'); assert.match(await p.locator('#hits').innerText(), /Morocco/);
+  },
+  async nogl(p) { assert(await p.locator('.nogl').isVisible()); await p.evaluate("mandate.go('#ng-lagos')"); assert.equal(await h2(p), 'Lagos'); },
+  async motion(p) { // the intro flight lands on Africa, then the globe keeps turning by itself until you touch it
+    await rest(p); assert(Math.abs(await p.evaluate('mandate.scene.view.lon') - 17) < 25); const a = await p.evaluate('mandate.scene.view.lon'); await p.evaluate('mandate.scene.idleAt = 0; mandate.scene.wake()'); await p.waitForTimeout(2500); assert(await p.evaluate('mandate.scene.view.lon') > a + 0.4, 'should be turning');
+    await p.click('[data-act=spin]'); await p.waitForTimeout(400); const b = await p.evaluate('mandate.scene.view.lon'); await p.waitForTimeout(800); assert.equal(await p.evaluate('mandate.scene.view.lon'), b);
+  },
+  async calm(p) { await p.waitForTimeout(600); assert.equal(await p.evaluate('mandate.scene.spin'), false); const a = await p.evaluate('mandate.scene.view.lon'); await p.waitForTimeout(500); assert.equal(await p.evaluate('mandate.scene.view.lon'), a); },
+  async later(p) { await p.evaluate("mandate.go('#nga')"); assert.match(await p.locator('#body .note').first().innerText(), /may have changed/); }, // opened after the January 2027 vote
+};
+
+(async () => {
+  await new Promise(r => server.listen(0, r)); const url = `http://localhost:${server.address().port}/index.html`, pick = process.argv.slice(2), names = Object.keys(tests).filter(n => !pick.length || pick.includes(n));
+  const browser = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] }); let failed = 0;
+  const run = async n => {
+    const c = await browser.newContext({ viewport: n === 'phone' ? { width: 390, height: 800 } : { width: 1000, height: 640 }, isMobile: n === 'phone', hasTouch: n === 'phone', reducedMotion: n === 'motion' ? 'no-preference' : 'reduce', locale: 'en-GB' }), p = await c.newPage(), errors = [];
+    p.on('pageerror', e => errors.push(e.message)); p.on('console', m => { if (m.type() === 'error') errors.push(m.text()); }); p.on('requestfailed', r => errors.push('failed ' + r.url())); p.on('response', r => { if (r.status() >= 400) errors.push(r.status() + ' ' + r.url()); if (!r.url().startsWith('http://localhost')) errors.push('outside request ' + r.url()); });
+    if (n === 'nogl') await p.addInitScript(() => { const g = HTMLCanvasElement.prototype.getContext; HTMLCanvasElement.prototype.getContext = function (k, ...a) { return k === 'webgl2' ? null : g.call(this, k, ...a); }; });
+    try { await p.goto(url + (n === 'later' ? '?today=2027-02-01' : '')); await p.waitForFunction('window.mandate', null, { timeout: 15000 }); await tests[n](p); assert.deepEqual(errors, []); console.log('ok   ' + n); } catch (e) { failed++; console.log('FAIL ' + n + '\n     ' + (e.actual || '') + ' ' + e.message.split('\n').slice(0, 6).join('\n     ')); }
+    await c.close();
+  };
+  const queue = [...names]; await Promise.all([0, 1, 2].map(async () => { while (queue.length) await run(queue.shift()); }));
+  await browser.close(); server.close(); process.exit(failed ? 1 : 0);
+})();

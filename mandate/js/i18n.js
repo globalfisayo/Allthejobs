@@ -1,0 +1,83 @@
+// Every word the interface says, in both languages, plus dates, durations and numbers.
+const S = {
+  brand: ['Mandate', 'Mandat'], tagline: ['Who governs, until when', 'Qui gouverne, jusqu’à quand'],
+  world: ['World', 'Monde'], africa: ['Africa', 'Afrique'], back: ['Back to {x}', 'Retour : {x}'],
+  search: ['Find a country, leader or seat', 'Pays, dirigeant ou siège'], searchLabel: ['Search', 'Rechercher'], noHits: ['Nothing matches “{q}”. Try a surname, a country or a state.', 'Aucun résultat pour « {q} ». Essayez un nom, un pays ou un État.'],
+  view3d: ['Show the globe', 'Afficher le globe'], view2d: ['Show the flat map', 'Afficher la carte à plat'], mode: ['Switch light or dark', 'Changer de thème clair ou sombre'],
+  zoomIn: ['Zoom in', 'Zoomer'], zoomOut: ['Zoom out', 'Dézoomer'], home: ['Fit to view', 'Recadrer'], spinStop: ['Stop the rotation', 'Arrêter la rotation'], spinGo: ['Let the globe turn', 'Laisser tourner le globe'],
+  mapLabel: ['Map. Drag to move, scroll to zoom, arrow keys work too. Everything on it is also listed in the panel.', 'Carte. Glissez pour déplacer, molette pour zoomer, les flèches fonctionnent aussi. Tout figure également dans le panneau.'],
+  noGl: ['This browser cannot draw the 3D map. Every country, state and seat is still in the panel.', 'Ce navigateur ne peut pas afficher la carte 3D. Pays, États et sièges restent accessibles dans le panneau.'],
+  later: ['Not mapped yet. Africa comes first.', 'Pas encore couvert. L’Afrique d’abord.'],
+  // lenses
+  lens_years: ['Years in power', 'Années au pouvoir'], lens_system: ['Form of government', 'Régime politique'], lens_election: ['Next election', 'Prochaine élection'],
+  lens_years_sub: ['How long the head of state has led', 'Depuis combien de temps le chef de l’État dirige'], lens_system_sub: ['Pick one to single it out', 'Choisissez-en un pour l’isoler'], lens_election_sub: ['Next vote for the national leader', 'Prochain scrutin pour la direction du pays'],
+  y0: ['<2', '<2'], y1: ['2–5', '2–5'], y2: ['5–10', '5–10'], y3: ['10–20', '10–20'], y4: ['20+', '20+'],
+  e0: ['6 months', '6 mois'], e1: ['1 year', '1 an'], e2: ['3 years', '3 ans'], e3: ['later', 'après'], eNone: ['No date set', 'Aucune date fixée'],
+  s_presidential: ['Presidential republic', 'République présidentielle'], s_semi: ['Semi-presidential republic', 'République semi-présidentielle'], s_parliament: ['Parliamentary republic', 'République parlementaire'], s_monarchy: ['Monarchy', 'Monarchie'], s_military: ['Military or transitional rule', 'Régime militaire ou transition'],
+  disputed: ['Disputed territory', 'Territoire disputé'],
+  // Africa panel
+  af_title: ['Who governs Africa', 'Qui gouverne l’Afrique'], af_lede: ['54 countries: who leads each one, how they got there and when voters next decide. Turn the globe, or pick a country.', '54 pays : qui dirige, comment, et quand les électeurs se prononceront. Faites tourner le globe ou choisissez un pays.'],
+  kpi_median: ['median time in power of a head of state', 'durée médiane au pouvoir d’un chef de l’État'], kpi_20: ['heads of state in power for 20 years or more', 'chefs de l’État au pouvoir depuis 20 ans ou plus'], kpi_12: ['countries due to choose a leader within 12 months', 'pays appelés à choisir leur dirigeant d’ici 12 mois'], kpi_mil: ['countries under military or transitional rule', 'pays sous régime militaire ou de transition'],
+  soon: ['Next to vote', 'Prochains scrutins'], longest: ['Longest in power', 'Les plus longs règnes'], forms: ['Forms of government', 'Régimes politiques'], all54: ['All 54 countries', 'Les 54 pays'], filter: ['Filter this list', 'Filtrer la liste'], nobody: ['No match.', 'Aucun résultat.'],
+  sort_name: ['A–Z', 'A–Z'], sort_years: ['Years', 'Années'], sort_vote: ['Next vote', 'Scrutin'], sort: ['Sort by', 'Trier par'],
+  // people
+  hos: ['Head of state', 'Chef de l’État'], hog: ['Head of government', 'Chef du gouvernement'], both: ['Head of state and government', 'Chef de l’État et du gouvernement'], deputy: ['Deputy', 'Adjoint'], since: ['since {d}', 'depuis le {d}'], since_m: ['since {d}', 'depuis {d}'], sinceCap: ['Since {d}', 'Depuis le {d}'], inOffice: ['{x} in office', 'En fonction depuis {x}'], inPower: ['{x} in power', 'Au pouvoir depuis {x}'],
+  noParty: ['No party', 'Sans parti'], born: ['Born {d}', 'Né·e le {d}'], age: ['{n} years old', '{n} ans'], realPower: ['Holds the main executive power', 'Détient l’essentiel du pouvoir exécutif'],
+  // country panel
+  capital: ['Capital', 'Capitale'], form: ['Form of government', 'Régime politique'], lastVote: ['Last election', 'Dernière élection'], nextVote: ['Next election', 'Prochaine élection'], term: ['Term', 'Mandat'], legislature: ['Legislature', 'Parlement'], limit: ['Term limit', 'Limite de mandats'], years: ['{n} years', '{n} ans'], turnout: ['turnout {n}', 'participation {n}'], won: ['{x} won with {n}', '{x} l’a emporté avec {n}'], wonBy: ['{x} won', '{x} l’a emporté'], none: ['None', 'Aucun'], unknown: ['No date set', 'Aucune date fixée'],
+  secondRound: ['run-off {d}', 'second tour le {d}'], in_x: ['in {x}', 'dans {x}'], ago_x: ['{x} ago', 'il y a {x}'], today: ['today', 'aujourd’hui'], tomorrow: ['tomorrow', 'demain'], overdue: ['date passed', 'date dépassée'], expected: ['expected', 'prévue'], due_by: ['due {d}', 'prévue {d}'], postponed: ['postponed', 'reportée'],
+  compare: ['Time in power, next to every other African head of state', 'Durée au pouvoir, comparée aux autres chefs d’État africains'], median: ['median', 'médiane'], yr: ['{n} yr', '{n} an'], yrs: ['{n} yrs', '{n} ans'],
+  mandate: ['This mandate', 'Ce mandat'], mandate_left: ['{x} left', 'encore {x}'], sources: ['Sources', 'Sources'], checked: ['Checked {d}', 'Vérifié le {d}'], lowconf: ['Some details here could not be confirmed by two independent sources.', 'Certains détails n’ont pas pu être confirmés par deux sources indépendantes.'], goNg: ['Explore the 36 states and every seat', 'Explorer les 36 États et tous les sièges'],
+  stale: ['Voting has taken place since this information was checked on {d}. The people shown may have changed.', 'Un scrutin a eu lieu depuis la vérification du {d}. Les personnes affichées ont pu changer.'],
+  esh_name: ['Western Sahara', 'Sahara occidental'], esh_note: ['A territory whose status is unresolved. Morocco administers most of it; the Polisario Front, which proclaimed the Sahrawi Arab Democratic Republic (an African Union member), controls the rest. The United Nations lists it as a non-self-governing territory.', 'Territoire au statut non résolu. Le Maroc en administre la majeure partie ; le Front Polisario, qui a proclamé la République arabe sahraouie démocratique (membre de l’Union africaine), contrôle le reste. L’ONU le classe parmi les territoires non autonomes.'],
+  // Nigeria
+  nigeria: ['Nigeria', 'Nigeria'], t_overview: ['Overview', 'Aperçu'], t_states: ['States', 'États'], t_assembly: ['National Assembly', 'Assemblée'], t_elections: ['Elections', 'Élections'], t_history: ['History', 'Histoire'],
+  ng_lede: ['A federal republic of 36 states and Abuja, the capital territory. Voters choose the president, their governor and a two-chamber National Assembly.', 'République fédérale de 36 États et du territoire d’Abuja. Les électeurs choisissent le président, leur gouverneur et une Assemblée nationale à deux chambres.'],
+  president: ['President', 'Président'], vp: ['Vice-president', 'Vice-président'], governor: ['Governor', 'Gouverneur'], dgov: ['Deputy governor', 'Gouverneur adjoint'], minister: ['Minister of the FCT', 'Ministre du FCT'], dminister: ['Minister of State', 'Ministre d’État'],
+  daysTo: ['days until Nigeria votes for president and National Assembly', 'jours avant l’élection du président et de l’Assemblée nationale'], dayTo: ['day until Nigeria votes for president and National Assembly', 'jour avant l’élection du président et de l’Assemblée nationale'],
+  result: ['How the president was elected', 'L’élection du président'], states_won: ['{n} states won', '{n} États remportés'], votes: ['{n} votes', '{n} voix'], officers: ['Who runs the institutions', 'À la tête des institutions'], career: ['Career', 'Parcours'], gov_by_party: ['Governors by party', 'Gouverneurs par parti'], ballot: ['On the 2027 presidential ballot', 'Candidats à la présidentielle de 2027'], with_x: ['with {x}', 'avec {x}'], rules: ['How the rules work', 'Les règles du jeu'],
+  senate: ['Senate', 'Sénat'], house: ['House of Representatives', 'Chambre des représentants'], houseShort: ['House', 'Chambre'], senateLede: ['109 seats: three for each state, one for Abuja.', '109 sièges : trois par État, un pour Abuja.'], houseLede: ['360 seats, shared out by population.', '360 sièges, répartis selon la population.'],
+  seats: ['seats', 'sièges'], seats_n: ['{n} seats', '{n} sièges'], seat_1: ['{n} seat', '{n} siège'], vacant: ['Vacant', 'Vacant'], vacants: ['Vacant seats', 'Sièges vacants'], noVacant: ['No vacant seat found in this chamber.', 'Aucun siège vacant recensé dans cette chambre.'], vacantSince: ['Vacant since {d}', 'Vacant depuis le {d}'], disputedSeat: ['Contested in court', 'Contesté en justice'], everyMember: ['Every member', 'Tous les élus'], tapSeat: ['Each dot is a seat. Pick a party to see where it sits.', 'Chaque point est un siège. Choisissez un parti pour voir où il siège.'], partyNote: ['Parties are as last confirmed for each member; many changed party in 2025 and 2026. Unconfirmed ones are marked with ~.', 'Les partis sont les derniers confirmés pour chaque élu ; beaucoup en ont changé en 2025 et 2026. Ceux à confirmer portent un ~.'],
+  term_assembly: ['Members serve four years. This Assembly, the 10th, sat on {a} and ends on {b}.', 'Les élus siègent quatre ans. Cette Assemblée, la 10e, a débuté le {a} et s’achève le {b}.'],
+  elected_as: ['elected as {p}', 'élu·e sous {p}'], by_byelection: ['won a by-election', 'élu·e lors d’une partielle'], by_court: ['seated by a court ruling', 'installé·e par décision de justice'], by_rerun: ['won a rerun', 'élu·e lors d’un nouveau scrutin'], unconfirmed: ['party not confirmed recently', 'parti non confirmé récemment'],
+  zone_NC: ['North Central', 'Centre-Nord'], zone_NE: ['North East', 'Nord-Est'], zone_NW: ['North West', 'Nord-Ouest'], zone_SE: ['South East', 'Sud-Est'], zone_SS: ['South South', 'Sud-Sud'], zone_SW: ['South West', 'Sud-Ouest'],
+  states36: ['36 states and Abuja', '36 États et Abuja'], assembly: ['State assembly', 'Assemblée de l’État'], speaker: ['Speaker {x}', 'Président : {x}'], termEnds: ['Term ends', 'Fin du mandat'], offcycle: ['Votes on its own calendar', 'Vote selon son propre calendrier'], representatives: ['Representatives', 'Représentants'], senators: ['Senators', 'Sénateurs'], showOnMap: ['Show on the map', 'Afficher sur la carte'], secondTerm: ['Second term', 'Second mandat'], firstTerm: ['First term', 'Premier mandat'],
+  calendar: ['Election calendar', 'Calendrier électoral'], done: ['Held', 'Passées'], ahead: ['Ahead', 'À venir'], leg_gov: ['Next governorship vote', 'Prochain scrutin pour le poste de gouverneur'], onDay: ['With the rest, {d}', 'Avec les autres, {d}'], ownDay: ['Own calendar', 'Calendrier propre'], noVote: ['Appointed, not elected', 'Nommé, non élu'],
+  history: ['Every leader since independence', 'Tous les dirigeants depuis l’indépendance'], k_elected: ['Elected', 'Élu'], k_military: ['Military', 'Militaire'], k_other: ['Monarch, ceremonial or interim', 'Monarque, honorifique ou intérim'], split: ['Years under each kind of rule', 'Années sous chaque type de régime'],
+  more: ['More', 'Plus'], and: ['and', 'et'], other: ['Other parties', 'Autres partis'], reads: ['{n} of {m}', '{n} sur {m}'], photos: ['Photo credits', 'Crédits photo'], method: ['Borders: Natural Earth and OCHA/OSGOF. They show where things are, not a view on disputed lines. Senate districts and House seats are drawn from local government areas; constituencies sharing one area are drawn together.', 'Frontières : Natural Earth et OCHA/OSGOF, à titre indicatif et sans prise de position. Les circonscriptions sont dessinées à partir des collectivités locales ; celles qui en partagent une sont regroupées.'],
+};
+export let lang = 'en';
+export const setLang = l => { lang = l === 'fr' ? 'fr' : 'en'; };
+export const t = (k, v) => { const s = S[k]; if (!s) return k; const x = s[lang === 'fr' ? 1 : 0]; return v ? x.replace(/\{(\w+)\}/g, (_, n) => v[n] ?? '') : x; };
+export const keys = S;
+/** Text that comes with the data as { en, fr }. */
+export const L = o => (o == null ? '' : typeof o === 'string' ? o : o[lang] || o.en || o.fr || '');
+const loc = () => (lang === 'fr' ? 'fr-FR' : 'en-GB');
+export const num = (n, d = 0) => new Intl.NumberFormat(loc(), { maximumFractionDigits: d }).format(n);
+export const pct = (n, d = 1) => new Intl.NumberFormat(loc(), { style: 'percent', maximumFractionDigits: d }).format(n / 100);
+const F = { day: { day: 'numeric', month: 'long', year: 'numeric' }, short: { day: 'numeric', month: 'short', year: 'numeric' }, month: { month: 'long', year: 'numeric' }, mon: { month: 'short' }, year: { year: 'numeric' } };
+export const date = (iso, f = 'day') => { if (!iso) return ''; const s = new Intl.DateTimeFormat(loc(), { ...F[f], timeZone: 'UTC' }).format(new Date(iso.length === 7 ? iso + '-01' : iso)); return lang === 'fr' && (f === 'day' || f === 'short') ? s.replace(/^1 /, '1er ') : s; };
+
+// ---- time
+const q = new URLSearchParams(location.search).get('today');
+export const today = () => (/^\d{4}-\d\d-\d\d$/.test(q || '') ? q : new Date(Date.now() - new Date().getTimezoneOffset() * 6e4).toISOString().slice(0, 10));
+export const days = (a, b) => Math.round((Date.parse(b) - Date.parse(a)) / 864e5);
+export const yearsBetween = (a, b = today()) => days(a, b) / 365.2425;
+export function span(a, b = today()) {
+  if (a > b) [a, b] = [b, a];
+  const [y1, m1, d1] = a.split('-').map(Number), [y2, m2, d2] = b.split('-').map(Number);
+  let m = (y2 - y1) * 12 + m2 - m1; if (d2 < d1) m--;
+  return { y: Math.floor(m / 12), m: m % 12, d: days(a, b) };
+}
+const unit = (n, en, fr) => (lang === 'fr' ? `${n} ${fr}${n > 1 && !/s$/.test(fr) ? 's' : ''}` : `${n} ${en}${n === 1 ? '' : 's'}`);
+/** "3 years, 6 months" / "3 ans et 6 mois"; days when it is under two months. */
+export function dur(a, b, short) {
+  const { y, m, d } = span(a, b);
+  if (d < 60) return unit(d, 'day', 'jour');
+  const Y = y && unit(y, 'year', 'an'), M = m && unit(m, 'month', 'mois');
+  if (!Y || !M || short || y >= 10) return Y || M;
+  return lang === 'fr' ? `${Y} et ${M}` : `${Y}, ${M}`;
+}
+export const rel = iso => { const n = days(today(), iso); return n === 0 ? t('today') : n === 1 ? t('tomorrow') : n > 0 ? t('in_x', { x: dur(today(), iso, true) }) : t('ago_x', { x: dur(iso, today(), true) }); };
+/** A date only as precise as we know it. */
+export const soft = (iso, precision) => (precision === 'year' ? date(iso, 'year') : precision === 'month' ? date(iso, 'month') : date(iso));
