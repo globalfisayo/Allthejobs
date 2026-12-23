@@ -140,7 +140,7 @@ export class View {
     const d = { lon: this.lon, lat: this.lat, dist: this.dist, tilt: this.tilt };
     const dl = wrap(lon - d.lon), gap = Math.hypot(dl * Math.cos(lat * RAD), lat - d.lat) * RAD;
     const hump = clamp(Math.log(1 + gap / Math.max(d.dist, dist)) * 0.7, 0, 1.1);
-    if (ms <= 0) { this.setCentre(lon, lat); this.dist = dist; this.tilt = this.autoTilt(); this.fly = null; return; }
+    if (ms <= 0) { this.setCentre(lon, lat); this.dist = dist; this.tilt = this.autoTilt(); this.fly = null; this.matrices(); return; } // an instant jump must not leave old matrices for the next hit test
     this.fly = { t: 0, ms: ms * (1 + hump * 0.35), from: d, dl, lat, dist, tilt: this.autoTilt(dist), hump };
   }
 
@@ -148,7 +148,7 @@ export class View {
   setFlat(flat, ms = 1500) {
     this.flat = flat; this.userTilt = 0;
     const to = flat ? 0 : 1;
-    if (ms <= 0) { this.k = to; this.morph = null; this.tilt = this.autoTilt(); } else this.morph = { t: 0, ms, from: this.k, to };
+    if (ms <= 0) { this.k = to; this.morph = null; this.tilt = this.autoTilt(); this.matrices(); } else this.morph = { t: 0, ms, from: this.k, to };
   }
 
   get tiltWant() { return clamp(this.autoTilt() + this.userTilt, 0, 65 * RAD); }

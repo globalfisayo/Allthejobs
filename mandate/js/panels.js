@@ -125,10 +125,11 @@ export const unsure = s => s.status !== 'vacant' && s.party && s.confidence === 
 function ngAssembly(ui) {
   const k = ui.chamber, list = chamber(k), vac = list.filter(s => s.status === 'vacant');
   const parts = tally(list, seatKey).map(p => ({ key: p.party, label: p.party === 'vacant' ? t('vacant') : `${p.party} · ${partyName(p.party)}`, n: p.n, color: partyVar(p.party), act: 'party', on: ui.party === p.party, off: !inParty(p.party, ui.party), empty: p.party === 'vacant', round: true })).sort((a, b) => (a.key === 'vacant') - (b.key === 'vacant') || b.n - a.n);
-  const shown = list.filter(s => inParty(seatKey(s), ui.party)), cal = db.fed.assembly || {};
+  const shown = list.filter(s => inParty(seatKey(s), ui.party)), cal = db.fed.assembly || {}, pub = db.fed.composition?.[k];
   return `<section style="margin-top:14px"><header><div class="seg" role="group" aria-label="${t('g_chamber')}"><button data-act="chamber" data-key="senate" aria-pressed="${k === 'senate'}">${t('senate')} · 109</button><button data-act="chamber" data-key="house" aria-pressed="${k === 'house'}">${t('houseShort')} · 360</button></div></header>
   <p class="fine">${t(k === 'senate' ? 'senateLede' : 'houseLede')} ${t('tapSeat')}</p>${hemicycle(list, list.length, ui.party)}<div class="keys">${parts.map(key).join('')}</div>
-  <p class="fine" style="margin-top:8px">${t('term_assembly', { a: date(cal.from || '2023-06-13'), b: date(cal.to || '2027-06-13') })} ${t('partyNote')}</p></section>
+  <p class="fine" style="margin-top:8px">${t('term_assembly', { a: date(cal.from || '2023-06-13'), b: date(cal.to || '2027-06-13') })} ${t('partyNote')}</p>
+  ${pub ? `<details style="margin-top:8px"><summary>${t('published', { d: date(pub.asOf) })}</summary><p class="fine">${Object.entries(pub.parties).map(([p, n]) => `${esc(p)} ${n}`).join(' · ')}. ${gloss(pub.basis)} ${t('ourCount')}</p></details>` : ''}</section>
   ${section(t('vacants'), vac.length ? `<div class="list">${vac.map(s => seatRow(s, true)).join('')}</div>` : `<p class="fine">${t('noVacant')}</p>`, vac.length ? num(vac.length) : '')}
   ${section(t('everyMember'), `<input class="find" data-filter="members" aria-label="${t('filter')}" placeholder="${t('filter')}"><div id="members">${db.states.map(st => { const m = shown.filter(s => s.st === st.code); return m.length ? `<section data-group style="margin-top:16px"><header><h3>${esc(L(st.name))}</h3><span class="fine">${m.length}</span></header><div class="list">${m.map(s => seatRow(s, true)).join('')}</div></section>` : ''; }).join('')}</div>`, t('reads', { n: shown.length, m: list.length }))}`;
 }
