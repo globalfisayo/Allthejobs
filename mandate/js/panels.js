@@ -136,7 +136,7 @@ const HOW = { byelection: 'by_byelection', court: 'by_court', rerun: 'by_rerun' 
 export function seatText(s) {
   if (s.status === 'vacant') return [s.vacancy?.since && t('vacantSince', { d: date(s.vacancy.since) }), gloss(s.vacancy?.reason)].filter(Boolean).join('. ');
   const e = s.elected;
-  return [s.since && (s.since.length === 7 ? t('sinceCapM', { d: date(s.since, 'month') }) : t('sinceCap', { d: date(s.since) })), HOW[s.how] && t(HOW[s.how]), e?.party && e.party !== s.party && (!e.name || e.name === s.name) && t('elected_as', { p: e.party }), s.status === 'disputed' && t('disputedSeat'), unsure(s) && t('unconfirmed')].filter(Boolean).join(' · ');
+  return [s.since && (s.since.length === 7 || s.sinceApprox ? t('sinceCapM', { d: date(s.since, 'month') }) : t('sinceCap', { d: date(s.since) })), HOW[s.how] && t(HOW[s.how]), e?.party && e.party !== s.party && (!e.name || e.name === s.name) && t('elected_as', { p: e.party }), s.status === 'disputed' && t('disputedSeat'), unsure(s) && t('unconfirmed')].filter(Boolean).join(' · ');
 }
 export function seatRow(s, link) {
   const T = link ? 'button' : 'div', st = db.state[s.st], hv = `${s.chamber}:${db.seatShape[s.id] || s.id}`;

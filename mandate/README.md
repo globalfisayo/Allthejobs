@@ -54,7 +54,7 @@ js/data.js    js/i18n.js         questions about the data; every interface word 
 js/scene.js                      the map: layers, gestures, hit testing, labels, idle spin
 js/view.js    js/gl.js           camera and projection; WebGL2 drawing
 js/geo.js     vendor/earcut.js   shapes into triangles
-data/geo/*.json                  borders (TopoJSON), made by scripts/build_geo.mjs
+data/geo/*.json                  borders and the best spot for each name (TopoJSON), made by scripts/build_geo.mjs
 ```
 
 The globe and the flat map are one surface. Picture peeling the label off a bottle: the label is the map, the bottle

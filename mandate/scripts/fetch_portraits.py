@@ -15,9 +15,10 @@ OUT, CREDITS = ROOT / 'img' / 'people', ROOT / 'data' / 'credits.json'
 # Ask for 500 px: it is one of Wikimedia's standard widths, which are cached; odd widths get throttled.
 UA = {'User-Agent': 'mandate-map-portraits/1.0 (static site build script)'}
 W, H = 176, 208
+SKIP = {'Alex Otti'}  # lead picture shows two people and nothing says which one is meant
 
 
-def get(url, tries=9):
+def get(url, tries=8):
     for i in range(tries):
         try:
             with urllib.request.urlopen(urllib.request.Request(url, headers=UA), timeout=30) as r:
@@ -25,7 +26,7 @@ def get(url, tries=9):
         except urllib.error.HTTPError as e:
             if e.code not in (429, 503) or i == tries - 1:
                 raise
-            time.sleep(min(60, max(int(e.headers.get('Retry-After') or 0), 2 ** (i + 1))))
+            time.sleep(max(int(e.headers.get('Retry-After') or 0), min(90, 15 * (i + 1))))
 
 
 def api(host, **q):
@@ -70,7 +71,7 @@ def save(credits):
 
 def main():
     credits = json.loads(CREDITS.read_text('utf-8')) if CREDITS.exists() else {}
-    want = [t for t in people() if t not in credits]
+    want = [t for t in people() if t not in credits and t not in SKIP]
     if '--list' in sys.argv:
         return print('\n'.join(want) or 'nobody missing')
     OUT.mkdir(parents=True, exist_ok=True)
@@ -101,7 +102,7 @@ def main():
                 print('skipped', title, e, file=sys.stderr)
                 continue
             credits[title] = {'file': f'{slug}.webp', 'by': clean(x.get('Artist', {}).get('value')) or 'Unknown', 'licence': clean(x.get('LicenseShortName', {}).get('value')), 'url': m['descriptionurl']}
-            time.sleep(0.4)
+            time.sleep(2)
             save(credits)
         print(f'{min(i + 40, len(want))}/{len(want)} looked up, {len(credits)} portraits')
 
