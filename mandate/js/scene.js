@@ -9,7 +9,7 @@ const mix = (a, b, t) => a.map((x, i) => x + (b[i] - x) * t);
 const luma = c => { const f = x => (x <= 0.04045 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4); return 0.2126 * f(c[0]) + 0.7152 * f(c[1]) + 0.0722 * f(c[2]); };
 
 export class Scene {
-  /** @param on { hover(hit|null, x, y), pick(hit|null), zoomed(), settled(), spin(on) } */
+  /** @param on { hover(hit|null, x, y), pick(hit|null), zoomed(), spin(on) } */
   constructor(stage, geo, on) {
     this.stage = stage; this.on = on; this.view = new View();
     this.canvas = stage.querySelector('canvas'); this.labels = stage.querySelector('.labels');
@@ -55,7 +55,7 @@ export class Scene {
   setPaint(paint) { Object.assign(this.paint, paint); this.refresh(); }
 
   /** level: { name: world|africa|country|nigeria|state, id, seats: null|'senate'|'house' } */
-  setLevel(level) { this.level = level; if (level.seats) this.seatLayer(level.seats); this.hot = null; this.hotSeats = null; this.refresh(); this.labelSet(); }
+  setLevel(level) { this.level = level; if (level.seats) this.seatLayer(level.seats); this.hot = this.seen = this.hotSeats = null; this.over = false; this.refresh(); this.labelSet(); }
   setHot(hit) { const k = h => (h ? h.layer + h.id : ''); if (k(hit) === k(this.hot)) return; this.hot = hit; this.refresh(); }
   /** Seats to lift on the map while their row or dot is hovered in the panel. */
   setHotSeats(ids) { this.hotSeats = ids && new Set(ids); this.refresh(); }
@@ -148,11 +148,11 @@ export class Scene {
     list.sort((a, b) => b.room - a.room);
     for (const { g, p, isDot, room, half } of list) {
       if (isDot) { if (room > 7) this.hide(g); else this.put(g, '', p); continue; } // the ring gives way once the island itself is big enough
-      const best = room * cos > 5 && g.sizes.find(([, w]) => w / 2 < half + 1);
+      // the longest name that fits its shape, touches no other name and is not cut off by the window
+      const boxOf = w => [p.x - w / 2 - 3, p.y - 8, p.x + w / 2 + 3, p.y + 8], free = b => b[0] > 0 && b[2] < v.w && b[3] < v.h && !used.some(u => u[0] < b[2] && u[2] > b[0] && u[1] < b[3] && u[3] > b[1]);
+      const best = room * cos > 5 && g.sizes.find(([, w]) => w / 2 < half + 1 && free(boxOf(w)));
       if (!best) { this.hide(g); continue; }
-      const w = best[1] / 2 + 3, box = [p.x - w, p.y - 8, p.x + w, p.y + 8];
-      if (used.some(u => u[0] < box[2] && u[2] > box[0] && u[1] < box[3] && u[3] > box[1])) { this.hide(g); continue; }
-      used.push(box); this.put(g, best[0], p);
+      used.push(boxOf(best[1])); this.put(g, best[0], p);
     }
   }
   hide(g) { if (g.on) { g.on = false; g.el.classList.remove('on'); } }
@@ -181,7 +181,8 @@ export class Scene {
     if (this.still.matches) ms = 0;
     const v = this.view; v.inset = { ...this.insetWant }; this.due = false; this.framed = which; this.own = true; // own: nobody has moved the camera since
     if (which === 'world') { const w = v.flat ? { lon: 12, lat: 12 } : { lon: 17, lat: 8 }; v.flyTo({ ...w, dist: v.worldDist }, ms); }
-    else if (which === 'africa') { const f = v.fit(AFRICA, v.flat ? 1.04 : 1.24); v.flyTo(v.flat ? f : { lon: 17, lat: 2, dist: Math.min(f.dist, v.worldDist) }, ms); }
+    else if (which === 'africa') { const small = v.h - v.inset.top - v.inset.bottom < 300, f = v.fit(AFRICA, v.flat ? 1.04 : small ? 1.02 : 1.24); // where room is short, Africa gets it rather than the rest of the globe
+      v.flyTo(v.flat ? f : { lon: 17, lat: 2, dist: Math.min(f.dist, v.worldDist) }, ms); }
     else {
       const f = this.byId.get(which); if (!f) return;
       const small = this.dots.includes(f.id) && which.startsWith('africa:');
@@ -201,7 +202,12 @@ export class Scene {
     const v = this.view; if (v.flat === flat) return;
     v.setFlat(flat, this.still.matches ? 0 : 1500); this.wake();
   }
-  setInset(i) { this.insetWant = i; if (!this.ready || this.still.matches) this.inset = { ...i }; this.wake(); }
+  setInset(i) { this.insetWant = i; if (!this.ready || this.still.matches) this.moveInset({ ...i }); this.wake(); }
+  /** The part of the screen the map may use has changed. A map you placed by hand stays put under the pointer. */
+  moveInset(i) {
+    const v = this.view, set = () => { v.inset = this.inset = i; }, close = v.flat || v.dist < 1.6;
+    if (this.ready && close && !this.own && !v.fly) v.pin(...(this.at || [v.w / 2, v.h / 2]), set); else set();
+  }
   zoom(factor) { this.own = false; if (this.still.matches) { const v = this.view; v.zoomAt(factor, ...(this.at = this.middle())); this.wake(); this.zoomEnd(); } else { this.goal += Math.log(factor); this.at = this.middle(); this.wake(); } this.hold(); }
   middle() { const { w, h } = this.view, i = this.insetWant; return [(i.left + w - i.right) / 2, (i.top + h - i.bottom) / 2]; }
   setSpin(on) { this.spin = on; if (on && !this.canSpin && !this.view.flat) this.frame(this.level.name, 900); this.idleAt = on ? 0 : Infinity; this.on.spin?.(on); this.wake(); }
@@ -225,8 +231,11 @@ export class Scene {
       const s = this.goal * (1 - Math.exp(-dt / 70)); this.goal -= s; if (Math.abs(this.goal) < 0.002) this.goal = 0;
       v.zoomAt(Math.exp(s), ...this.at); busy = true; if (!this.goal) this.zoomEnd();
     }
-    for (const k in this.inset) { const d = this.insetWant[k] - this.inset[k]; if (Math.abs(d) > 0.5) { this.inset[k] += d * (1 - Math.exp(-dt / 110)); busy = true; } else this.inset[k] = this.insetWant[k]; }
-    v.inset = this.inset;
+    const next = {}; let eases = false;
+    for (const k in this.inset) { const d = this.insetWant[k] - this.inset[k]; if (Math.abs(d) > 0.5) { next[k] = this.inset[k] + d * (1 - Math.exp(-dt / 110)); eases = true; } else next[k] = this.insetWant[k]; }
+    if (eases) busy = true; this.moveInset(next);
+    // seats shrink faster than their borders: thin those before they cover the colours
+    for (const [k, px] of [['senate', 15], ['house', 26]]) if (this.l[k]) this.l[k].lineWidth = Math.max(0.35, Math.min(1, RAD / v.perPixel / px));
     if (this.canSpin && !v.moving && !this.down && !this.over) {
       const wait = this.idleAt - now;
       if (wait <= 0) { // slower while Africa faces you
@@ -241,7 +250,14 @@ export class Scene {
     const t = this.t;
     if (t) this.r.render(v, { surface: t.gap, glow: t.glow, glowAlpha: t.glowAlpha, glowFall: t.glowFall, glowDrop: t.glowDrop });
     this.placeLabels(); this.on.frame?.();
-    if (busy || eased || v.moving) this.raf = requestAnimationFrame(t => this.tick(t)); else { this.last = 0; this.on.settled?.(); }
+    if (busy || eased || v.moving) this.raf = requestAnimationFrame(t => this.tick(t)); else this.last = 0;
+    if (!busy && !v.moving) this.recheck();
+  }
+  /** The map moved under a resting mouse: a card about what used to be there has to go. */
+  recheck() {
+    if (!this.seen || !this.mouse || this.down) return;
+    const h = this.hit(...this.mouse); if (h && h.layer + h.id === this.seen) return;
+    this.seen = null; this.over = false; this.setHot(null); this.on.hover(null); this.wake();
   }
   /** After a hands-on zoom, tell the app where we ended up so that it can go a level deeper or shallower. */
   zoomEnd() { this.due = true; clearTimeout(this.ze); this.ze = setTimeout(() => { if (!this.due || this.down || this.view.fly) return; this.due = false; this.on.zoomed?.(); }, 160); }
@@ -266,7 +282,7 @@ export class Scene {
       const p = xy(e), q = pts.get(e.pointerId);
       if (!q) {
         if (e.pointerType === 'touch' || (!e.movementX && !e.movementY)) return; // zero movement: the page changed under a resting mouse
-        const h = this.hit(...p); this.over = !!h; this.setHot(h && h.layer !== 'world' ? h : null); el.style.cursor = h && h.layer !== 'world' ? 'pointer' : 'grab'; this.on.hover(h, ...p);
+        const h = this.hit(...p); this.mouse = p; this.seen = h && h.layer + h.id; this.over = !!h; this.setHot(h && h.layer !== 'world' ? h : null); el.style.cursor = h && h.layer !== 'world' ? 'pointer' : 'grab'; this.on.hover(h, ...p);
         if (!h) { this.hold(1800); this.wake(); } return; // over open sea the globe only pauses
       }
       pts.set(e.pointerId, p); this.hold();
@@ -297,7 +313,7 @@ export class Scene {
       this.wake();
     };
     el.addEventListener('pointerup', up); el.addEventListener('pointercancel', up);
-    el.addEventListener('pointerleave', e => { if (e.pointerType === 'touch') return; this.over = false; this.setHot(null); this.on.hover(null); this.hold(1800); this.wake(); });
+    el.addEventListener('pointerleave', e => { if (e.pointerType === 'touch') return; this.over = false; this.mouse = this.seen = null; this.setHot(null); this.on.hover(null); this.hold(1800); this.wake(); });
     el.addEventListener('wheel', e => {
       e.preventDefault(); const px = e.deltaY * (e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? 400 : 1); if (!px) return;
       this.goal = Math.max(-2.5, Math.min(2.5, this.goal + px * (e.ctrlKey ? 0.009 : 0.0016))); this.at = xy(e); v.fly = null; this.own = false; this.hold(); this.wake();

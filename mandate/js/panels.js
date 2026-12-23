@@ -1,6 +1,6 @@
 // What the side panel says at each level: Africa, a country, Nigeria, a state.
 import { t, L, lang, num, cut, pct, date, dur, rel, soft, today, days, span, yearsBetween } from './i18n.js';
-import { db, years, areaName, yearBin, SYSTEMS, system, upcoming, latest, median, tally, chamber, partyVar, partyName, inParty, passed, lastDay, nextNational, meaning, stale } from './data.js';
+import { db, years, areaName, yearBin, SYSTEMS, system, upcoming, leaderVote, latest, median, tally, chamber, partyVar, partyName, inParty, passed, lastDay, nextNational, meaning, stale, termEnd } from './data.js';
 import { esc, meter, bars, stack, key, strip, hemicycle } from './charts.js';
 
 const chev = '<svg class="i" viewBox="0 0 16 16" aria-hidden="true"><path d="m10 3.5-4.5 4.5 4.5 4.5"/></svg>';
@@ -20,12 +20,12 @@ const oldNote = (on, asOf) => (on ? `<div class="note">${t('stale', { d: date(as
 /** Cut to size first, then pick singular or plural: French counts anything under 2 as singular. */
 const yrs = v => { const r = cut(v); return t((lang === 'fr' ? r < 2 : r === 1) ? 'yr' : 'yrs', { n: num(r, 1) }); };
 const overdue = c => (passed(c) ? `${esc(soft(c.nextElection.date, c.nextElection.precision))} <span class="fine">${t('overdue')}</span>` : t('unknown'));
-export const nextText = c => { const e = c.nextElection, u = upcoming(c); return u ? soft(e.date, e.precision) : passed(c) ? `${soft(e.date, e.precision)}, ${t('overdue')}` : t('unknown'); };
+export const nextText = c => { const e = c.nextElection, u = upcoming(c); return u ? soft(e.date, e.precision) + (e.choosesLeader === false ? `, ${t('notLeader')}` : '') : passed(c) ? `${soft(e.date, e.precision)}, ${t('overdue')}` : t('unknown'); };
 
 // ---- Africa
 export function africa(ui) {
-  const cs = db.countries, all = cs.map(years), soon = cs.filter(c => { const e = upcoming(c); return e && days(today(), e.date) <= 366; });
-  const next = cs.filter(upcoming).sort((a, b) => latest(a.nextElection).localeCompare(latest(b.nextElection))).slice(0, 6);
+  const cs = db.countries, all = cs.map(years), soon = cs.filter(c => { const e = leaderVote(c); return e && days(today(), e.date) <= 366; });
+  const next = cs.filter(leaderVote).sort((a, b) => latest(a.nextElection).localeCompare(latest(b.nextElection))).slice(0, 6);
   const top = [...cs].sort((a, b) => years(b) - years(a)).slice(0, 8);
   const parts = SYSTEMS.map(k => ({ key: k, label: t('s_' + k), n: cs.filter(c => system(c) === k).length, color: `var(--s-${k})`, hatch: k === 'military', act: 'system', off: ui.only && ui.only !== k, on: ui.only === k }));
   return `<div class="eyebrow">${t('africa')}</div><h2>${t('af_title')}</h2><p class="lede">${t('af_lede')}</p>${oldNote(cs.some(passed), db.asOf)}
@@ -58,8 +58,10 @@ function person(p, role, { main, small, extra = '', ng, power } = {}) {
 }
 
 /** "Head of state · President", without saying it twice when the title already does. */
-const SAID = { hog: /head of government|cheffe? du gouvernement/i, hos: /head of state|cheffe? de l’état/i, both: /head of state and government|cheffe? de l’état et du gouvernement/i };
-const role = (k, title) => { const x = L(title); return !x ? t(k) : SAID[k].test(x) ? x : `${t(k)} · ${x}`; };
+const SAID = { hog: /head of government|chef(fe)? du gouvernement/i, hos: /head of state|chef(fe)? de l’état/i, both: /head of state and government|chef(fe)? de l’état et du gouvernement/i };
+/** The general word agrees with the title that follows it: "Cheffe de l’État · Présidente". */
+const agree = (k, title) => t(/^(vice-)?(présidente|première)|^cheffe/i.test(title?.fr || '') ? k + '_f' : k);
+const role = (k, title) => { const x = L(title); return !x ? t(k) : SAID[k].test(x) ? x : `${agree(k, title)} · ${x}`; };
 
 // ---- a country
 export function country(id) {
@@ -68,13 +70,13 @@ export function country(id) {
   const le = c.lastElection, ne = c.nextElection, up = upcoming(c);
   const reign = hos.inPowerSince && hos.inPowerSince !== hos.since ? `<p>${t('inPower', { x: dur(hos.inPowerSince, today()) })} (${t('since', { d: date(hos.inPowerSince) })})</p>` : '';
   let mandate = '';
-  if (le && up && le.date < today()) { const a = le.date, b = latest(ne), share = days(a, today()) / Math.max(1, days(a, b)); mandate = section(t('mandate'), `${meter(share, 'gold')}<div class="ends"><span><b>${esc(date(a, 'short'))}</b><br>${t('lastVote')}</span><span><b>${esc(ne.precision === 'day' ? date(ne.date, 'short') : soft(ne.date, ne.precision))}</b><br>${t('nextVote')}</span></div>`, t('mandate_left', { x: dur(today(), b) })); }
+  if (le && leaderVote(c) && le.date < today()) { const a = le.date, b = termEnd(c), n = Math.round(yearsBetween(today(), b)), left = ne.precision !== 'year' ? t('mandate_left', { x: dur(today(), b) }) : n > 1 ? t('mandate_about', { n }) : t('until', { d: soft(ne.date, 'year') }), share = days(a, today()) / Math.max(1, days(a, b)); mandate = section(t('mandate'), `${meter(share, 'gold')}<div class="ends"><span><b>${esc(date(a, 'short'))}</b><br>${t('lastVote')}</span><span><b>${esc(ne.precision === 'day' ? date(ne.date, 'short') : soft(ne.date, ne.precision))}</b><br>${t('nextVote')}</span></div>`, left); }
   const win = le?.winner ? (le.winnerPct != null ? t('won', { x: esc(le.winner), n: pct(le.winnerPct) }) : t('wonBy', { x: esc(le.winner) })) : '';
   return `${back('#africa', t('africa'))}<div class="hd">${flag(c.iso2)}<div><h2>${esc(L(c.name))}</h2><p class="fine">${t('capital')}${t('colon')}${esc(L(c.capital))}</p></div></div>${oldNote(passed(c), c.asOf || db.asOf)}
   <div class="chips"><span class="chip"><span class="sw${sys === 'military' ? ' hatch' : ''}" style="--c:var(--s-${sys})"></span>${esc(L(c.systemLabel))}</span></div><p class="lede">${esc(L(c.systemNote))}</p>
   <section style="margin-top:16px">${person(hos, role(same || c.presidentHeadsGovernment ? 'both' : 'hos', hos.title), { main: true, power: !same && c.power === 'hos', extra: `<p style="margin:0">${esc(L(hos.how))}</p>${reign}` })}
   ${same ? '' : person(hog, c.presidentHeadsGovernment ? L(hog.title) : role('hog', hog.title), { power: c.power === 'hog', extra: hog.how ? `<p style="margin:0">${esc(L(hog.how))}</p>` : '' })}
-  ${c.deputy ? person(c.deputy, `${t('deputy')} · ${L(c.deputy.title)}`, { small: true }) : `<p class="fine" style="margin-top:9px"><b>${t('deputy')}.</b> ${esc(L(c.deputyNote))}</p>`}
+  ${c.deputy ? person(c.deputy, `${agree('deputy', c.deputy.title)} · ${L(c.deputy.title)}`, { small: true }) : `<p class="fine" style="margin-top:9px"><b>${t('deputy')}.</b> ${esc(L(c.deputyNote))}</p>`}
   ${(c.otherDeputies || []).filter(d => d?.name).map(d => person(d, L(d.title) || t('deputy'), { small: true })).join('')}</section>
   ${section(t('compare'), strip(id), yrs(y))}
   ${mandate}
@@ -143,7 +145,7 @@ export function seatText(s) {
 }
 export function seatRow(s, link) {
   const T = link ? 'button' : 'div', st = db.state[s.st], hv = `${s.chamber}:${db.seatShape[s.id] || s.id}`;
-  return `<${T} class="item"${link ? ` data-go="#ng-${st.slug}/${s.id}"` : ` role="listitem" id="seat-${s.id}"`} data-hover="${hv}" data-find="${esc([s.name, s.area, areaName(s), s.party, L(st.name)].join(' '))}">${s.status === 'vacant' ? '<span class="vac"></span>' : face({ name: s.name, wiki: s.wiki }, 1)}<span><b>${esc(s.name || t('vacant'))}</b><small>${esc(areaName(s))}${seatText(s) ? `<br>${seatText(s)}` : ''}${!link && s.note ? `<br>${gloss(s.note)}` : ''}</small></span>${s.status === 'vacant' ? '' : party(s.party, unsure(s) ? ' ~' : '')}</${T}>`;
+  return `<${T} class="item"${link ? ` data-go="#ng-${st.slug}/${s.id}"` : ` role="listitem" id="seat-${s.id}"`} data-hover="${hv}" data-find="${esc([s.name, s.area, areaName(s, 'fr'), s.party, L(st.name)].join(' '))}">${s.status === 'vacant' ? '<span class="vac"></span>' : face({ name: s.name, wiki: s.wiki }, 1)}<span><b>${esc(s.name || t('vacant'))}</b><small>${esc(areaName(s))}${seatText(s) ? `<br>${seatText(s)}` : ''}${!link && s.note ? `<br>${gloss(s.note)}` : ''}</small></span>${s.status === 'vacant' ? '' : party(s.party, unsure(s) ? ' ~' : '')}</${T}>`;
 }
 
 function ngElections() {

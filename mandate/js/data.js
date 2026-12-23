@@ -18,7 +18,7 @@ export async function load() {
 
 const COMPASS = { North: 'Nord', South: 'Sud', East: 'Est', West: 'Ouest' };
 /** A senatorial district in the reader's language: "Rivers South East" is "Rivers Sud-Est" in French. Constituencies keep the names of their local government areas. */
-export const areaName = (s, l = lang) => (l === 'fr' && s.chamber === 'senate' ? s.area.replace(/ (North|South)(?:[ -](East|West))?$| (East|West)$/, (_, a, b, c) => ' ' + (c ? COMPASS[c] : COMPASS[a] + (b ? '-' + COMPASS[b] : ''))) : s.area);
+export const areaName = (s, l = lang) => (l === 'fr' && s.area === 'Federal Capital Territory' ? 'Territoire de la capitale fédérale' : l === 'fr' && s.chamber === 'senate' ? s.area.replace(/ (North|South)(?:[ -](East|West))?$| (East|West)$/, (_, a, b, c) => ' ' + (c ? COMPASS[c] : COMPASS[a] + (b ? '-' + COMPASS[b] : ''))) : s.area);
 
 export const led = c => c.headOfState.inPowerSince || c.headOfState.since;
 export const years = c => yearsBetween(led(c));
@@ -28,9 +28,16 @@ export const system = c => ({ presidential: 'presidential', semi_presidential: '
 /** The last day a vote known only by month or year could fall on. */
 export const latest = e => { if (!e?.date || e.precision === 'unknown') return null; if (e.precision === 'year') return e.date.slice(0, 4) + '-12-31'; if (e.precision === 'month') { const [y, m] = e.date.split('-').map(Number); return new Date(Date.UTC(y, m, 0)).toISOString().slice(0, 10); } return e.date; };
 export const upcoming = c => { const e = c.nextElection; return e && latest(e) && latest(e) >= today() ? e : null; };
+/** When this mandate should run out. Known only by year, the best guess is a full term after the last vote, kept inside that year. */
+export const termEnd = c => {
+  const e = c.nextElection, end = latest(e), a = c.lastElection?.date, n = c.term?.years; if (e.precision !== 'year' || !a || !n) return end;
+  const y = e.date.slice(0, 4), d = +a.slice(0, 4) + n + a.slice(4); return d < y ? y + '-01-01' : d > end ? end : d;
+};
 /** A vote was due and the day has gone by, so this record may be out of date. */
 export const passed = c => { const d = latest(c.nextElection); return !!d && d < today(); };
-export const electionBin = c => { const e = upcoming(c); if (!e) return -1; const n = days(today(), e.date); return n <= 183 ? 0 : n <= 366 ? 1 : n <= 1096 ? 2 : 3; };
+/** Does the next vote decide who leads? In Eswatini it only renews a chamber under the king. */
+export const leaderVote = c => { const e = upcoming(c); return e && e.choosesLeader !== false ? e : null; };
+export const electionBin = c => { const e = leaderVote(c); if (!e) return -1; const n = days(today(), e.date); return n <= 183 ? 0 : n <= 366 ? 1 : n <= 1096 ? 2 : 3; };
 export const median = a => { const s = [...a].sort((x, y) => x - y), m = s.length >> 1; return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2; };
 
 // ---- parties

@@ -99,17 +99,25 @@ export class View {
     this.setCentre(this.lon - (dx * s) / Math.max(0.3, Math.cos(this.lat * RAD) * this.k + (1 - this.k)), this.lat + (dy * s * lerp(Math.cos(0.8 * this.lat * RAD), 1, this.k)) / Math.max(0.5, Math.cos(this.tilt)));
   }
 
-  /** Zoom, keeping the point under (x, y) where it is; zooming out lets go of it early, or a shrinking globe would roll away with it. */
+  /** Change the camera, then put the ground that was under (x, y) back there. */
+  pin(x, y, change) {
+    this.matrices(); const was = this.unproject(x, y); change(); this.matrices();
+    if (was) for (let i = 0; i < 3; i++) {
+      const now = this.unproject(x, y); if (!now) break;
+      this.setCentre(this.lon + wrap(was[0] - now[0]), this.lat + was[1] - now[1]); this.matrices();
+    }
+  }
+
+  /** Zoom on the point under (x, y). Far enough out, zooming out lets go of it and drifts back to Africa instead: a shrinking globe would roll away with it, a little more each time. */
   zoomAt(factor, x, y) {
     this.fly = null;
-    const before = this.unproject(x, y);
-    this.dist = clamp(this.dist * factor, 0.012, this.maxDist);
-    this.tilt = clamp(this.autoTilt() + this.userTilt, 0, 65 * RAD);
+    const was = this.dist, full = this.worldDist, out = factor > 1, free = full * (this.flat ? 0.45 : 0.25);
+    const zoom = () => { this.dist = clamp(was * factor, 0.012, this.maxDist); this.tilt = clamp(this.autoTilt() + this.userTilt, 0, 65 * RAD); };
+    if (was * factor < (out ? free : this.flat ? Infinity : full)) return this.pin(x, y, zoom);
+    zoom();
+    const [lon, lat] = this.flat ? [12, 12] : [17, 2], dl = wrap(lon - this.lon);
+    if (out && was < full && Math.abs(dl) < 80) { const t = Math.min(1, Math.log(this.dist / was) / Math.log(full / was)); this.setCentre(this.lon + dl * t, lerp(this.lat, lat, t)); }
     this.matrices();
-    if (before && (this.flat || this.dist < this.worldDist * (factor > 1 ? 0.25 : 1))) for (let i = 0; i < 3; i++) {
-      const after = this.unproject(x, y); if (!after) break;
-      this.setCentre(this.lon + wrap(before[0] - after[0]), this.lat + before[1] - after[1]); this.matrices();
-    }
   }
 
   /** Distance and centre that show a lon/lat box in the free part of the screen. */

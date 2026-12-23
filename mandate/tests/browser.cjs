@@ -48,7 +48,7 @@ const tests = {
       await p.click(`[data-lang=${l}]`);
       const bad = await p.evaluate(() => {
         const out = [], look = h => { mandate.go(h, { fly: false }); for (const el of [document.querySelector('#body'), document.querySelector('#legend'), document.querySelector('#crumbs')]) { const m = /undefined|NaN|\bnull\b|\[object|Invalid Date|\{\w+\}/.exec(el.innerText + [...el.querySelectorAll('[aria-label],[title]')].map(x => [x.getAttribute('title'), x.getAttribute('aria-label')].join(' ')).join(' ')); if (m) out.push(h + ': ' + m[0]); } };
-        look('#africa'); look('#esh'); for (const c of mandate.db.countries) look('#' + c.iso3.toLowerCase()); for (const t of ['', '-states', '-assembly', '-elections', '-history']) look('#nga' + t); for (const c of ['senate', 'house']) { mandate.ui.chamber = c; look('#nga-assembly'); for (const s of mandate.db.states) look('#ng-' + s.slug); } return out;
+        const twice = /(chef(fe)? d[ue] [^·\n]{4,30}|head of [a-z]+)[^\n]*·[^\n]*\1/i; look('#africa'); look('#esh'); for (const c of mandate.db.countries) { look('#' + c.iso3.toLowerCase()); for (const r of document.querySelectorAll('.person .role')) if (twice.test(r.textContent)) out.push(c.iso3 + ' says it twice: ' + r.textContent); } for (const t of ['', '-states', '-assembly', '-elections', '-history']) look('#nga' + t); for (const c of ['senate', 'house']) { mandate.ui.chamber = c; look('#nga-assembly'); for (const s of mandate.db.states) look('#ng-' + s.slug); } return out;
       });
       assert.equal(bad.join('; '), '', l);
     }
@@ -71,7 +71,8 @@ const tests = {
     await p.setViewportSize({ width: 390, height: 800 }); await p.waitForTimeout(300); assert.equal(await at0(), 'half'); const g = await p.locator('#grip').boundingBox(); await swipe(195, g.y + 12, g.y - 110); assert.equal(await at0(), 'full'); await swipe(195, 74, 190); assert.equal(await at0(), 'half');
     await p.evaluate("mandate.go('#africa')"); await rest(p); await swipe(195, (await p.locator('#grip').boundingBox()).y + 12, 660); await swipe(195, (await p.locator('#grip').boundingBox()).y + 12, 790); assert.equal(await at0(), 'peek'); await p.touchscreen.tap(...await at(p, 'africa', 'DZA')); await rest(p); assert.equal(await at0(), 'half');
     await p.evaluate("mandate.go('#nga-states')"); await p.locator('.find').scrollIntoViewIfNeeded(); await p.tap('.find'); await p.waitForTimeout(500); assert.equal(await at0(), 'full'); await p.fill('.find', 'ek'); assert((await p.locator('#states .item:visible').first().boundingBox()).y < 330);
-    await p.setViewportSize({ width: 320, height: 640 }); await p.click('[data-lang=fr]'); assert.deepEqual(await p.evaluate(() => { const b = document.querySelector('#body'), out = []; for (const h of [...mandate.db.countries.map(c => '#' + c.iso3.toLowerCase()), ...mandate.db.states.map(s => '#ng-' + s.slug), '#nga', '#nga-history', '#nga-elections']) { mandate.go(h, { fly: false }); if (b.scrollWidth > b.clientWidth) out.push(h); } return out; }), []);
+    await p.setViewportSize({ width: 390, height: 844 }); await p.evaluate("mandate.ui.chamber = 'house'; mandate.go('#nga-assembly')"); await p.locator('.find').scrollIntoViewIfNeeded(); await p.tap('.find'); await p.waitForTimeout(300); await p.fill('.find', 'datti'); await p.locator('#members .item:visible').first().tap(); await p.waitForTimeout(400); const row = await p.locator('.item.flash').boundingBox(); assert(row && row.y > 400 && row.y + row.height <= 844, 'the member picked is on screen');
+    await p.setViewportSize({ width: 320, height: 640 }); await p.click('[data-lang=fr]'); assert.deepEqual(await p.evaluate(() => { const b = document.querySelector('#body'), out = []; mandate.ui.chamber = 'house'; mandate.go('#nga-assembly', { fly: false }); if (b.scrollWidth > b.clientWidth) out.push('house'); for (const h of [...mandate.db.countries.map(c => '#' + c.iso3.toLowerCase()), ...mandate.db.states.map(s => '#ng-' + s.slug), '#nga', '#nga-history', '#nga-elections']) { mandate.go(h, { fly: false }); if (b.scrollWidth > b.clientWidth) out.push(h); } return out; }), []);
   },
   async pinch(p) { // two fingers open Nigeria, and spreading them back out climbs to Africa
     await p.evaluate('mandate.scene.setSpin(false)'); await rest(p); const cdp = await p.context().newCDPSession(p), [x, y] = await at(p, 'africa', 'NGA');
@@ -87,6 +88,31 @@ const tests = {
   async aim(p) { // zooming opens the state under the pointer, not its neighbour
     for (const c of ['LA', 'RI', 'OG', 'KE']) { await p.evaluate("mandate.go('#nga')"); await rest(p); await p.mouse.move(...await at(p, 'states', c)); await p.mouse.wheel(0, -1500); await p.waitForFunction("location.hash.startsWith('#ng-')", null, { timeout: 15000 }); assert.equal(await p.evaluate("mandate.db.slug[location.hash.slice(4)].code"), c); }
   },
+  async glide(p) { // with motion on: the state under a resting mouse is the one that opens, although the map makes room for the key on the way
+    for (const c of ['AB', 'OY', 'RI']) {
+      await p.evaluate("mandate.scene.setSpin(false); mandate.go('#africa', { ms: 0 })"); await rest(p); await p.waitForTimeout(400); await p.mouse.move(...await at(p, 'states', c));
+      for (let i = 0; i < 12 && !(await p.evaluate("location.hash.startsWith('#ng-')")); i++) { await p.mouse.wheel(0, -480); await p.waitForTimeout(200); await rest(p); await p.waitForTimeout(250); } assert.equal(await p.evaluate("mandate.db.slug[location.hash.slice(4)]?.code"), c);
+    }
+  },
+  async cycle(p) { // zooming in and out again and again never rolls Africa away
+    for (const v of ['3d', '2d']) {
+      await p.click(`[data-view="${v}"]`); await p.evaluate("mandate.go('#africa')"); await rest(p); await p.mouse.move(180, 250);
+      for (let i = 0; i < 3; i++) for (const s of [-1, 1]) { for (let j = 0; j < 5; j++) await p.mouse.wheel(0, 120 * s); await p.waitForTimeout(120); await rest(p); }
+      assert(Math.abs(await p.evaluate('mandate.scene.view.lon') - 15) < 12, v + ' ends at ' + await p.evaluate('mandate.scene.view.lon'));
+    }
+    await p.evaluate("mandate.go('#nga')"); await rest(p); await p.mouse.move(560, 420); for (let i = 0; i < 14; i++) { await p.mouse.wheel(0, 120); await p.waitForTimeout(60); } await rest(p); assert(Math.abs(await p.evaluate('mandate.scene.view.lon') - 12) < 15, 'flat map, out from Nigeria');
+  },
+  async resting(p) { // a card never outlives the country it is about
+    await p.evaluate('mandate.scene.setSpin(false)'); await rest(p); await p.mouse.move(...await at(p, 'africa', 'EGY')); await p.waitForTimeout(150); assert.match(await p.locator('#tip.on').innerText(), /Egypt/);
+    await p.evaluate("for (let i = 0; i < 3; i++) document.querySelector('canvas').dispatchEvent(new KeyboardEvent('keydown', { key: '+', bubbles: true }))"); await rest(p); await p.waitForTimeout(400); assert.equal(await p.locator('#tip.on').count(), 0); assert.equal(await p.evaluate('mandate.scene.over'), false);
+  },
+  async names(p) { // no name on the map is cut in half by the window, or lies under the title; and a name gives way to its short form before it gives up
+    for (const [w, h] of [[1000, 640], [1440, 900], [844, 390]]) { await p.setViewportSize({ width: w, height: h }); await p.waitForTimeout(150); for (const hash of ['#africa', '#nga', '#ken', '#tcd', '#nga-states']) {
+      await p.evaluate(h => mandate.go(h), hash); await rest(p); await p.waitForTimeout(300);
+      const bad = await p.evaluate(() => { const no = [...document.querySelectorAll('.brand')].map(e => e.getBoundingClientRect()); return [...document.querySelectorAll('.tag.on:not(.dot)')].filter(e => { const r = e.getBoundingClientRect(); return r.left < 0 || r.right > innerWidth || r.bottom > innerHeight || no.some(n => r.left < n.right && r.right > n.left && r.top < n.bottom && r.bottom > n.top); }).map(e => e.textContent); }); assert.deepEqual(bad, [], `${w}x${h} ${hash}`);
+      if (hash === '#nga-states' && w === 1440) assert.equal(await p.locator('.tag.state.on').count(), 37);
+    } }
+  },
   async twice(p) { // a double click opens a country and stops there
     for (const c of ['NGA', 'ZAF']) { await p.evaluate("mandate.go('#africa')"); await p.mouse.dblclick(...await at(p, 'africa', c)); await p.waitForTimeout(500); await rest(p); assert.equal(await p.evaluate('location.hash'), '#' + c.toLowerCase()); assert(Math.abs(await p.evaluate('mandate.scene.view.dist - mandate.scene.framedDist')) < 0.01, c); }
   },
@@ -100,14 +126,20 @@ const tests = {
   async sahara(p) { // Western Sahara is one disputed territory, not a strip of it
     const on = await p.evaluate(async () => { const { contains } = await import('./js/geo.js'), at = (x, y) => mandate.scene.f.africa.find(f => contains(f, x, y))?.id; return [at(-13.2, 27.15), at(-14.5, 23.7), at(-10.5, 26.2), at(-12.9, 27.93)]; }); assert.deepEqual(on, ['ESH', 'ESH', 'ESH', 'MAR']);
   },
-  async covered(p) { // nothing you may want to tap starts out under the key, the buttons or the sheet
-    const hid = (layer, only) => p.evaluate(([layer, only]) => { const s = mandate.scene, boxes = [...document.querySelectorAll('#legend,#lenses .pill,#tools .card,#panel')].map(e => e.getBoundingClientRect()).filter(r => r.width); return s.f[layer].filter(f => !only || only.includes(f.id)).filter(f => { const a = s.where(layer, f), q = s.view.project(a.lon, a.lat, 0); return !q.visible || boxes.some(r => q.x > r.left && q.x < r.right && q.y > r.top && q.y < r.bottom); }).map(f => f.id); }, [layer, only]);
-    for (const [w, h] of [[390, 844], [360, 640], [844, 390], [1280, 720], [1100, 700]]) for (const flat of [false, true]) {
-      await p.setViewportSize({ width: w, height: h }); await p.click(`[data-view="${flat ? '2d' : '3d'}"]`); await p.waitForTimeout(150); await rest(p); const size = `${w}x${h} ${flat ? '2D' : '3D'}`;
-      await p.evaluate("mandate.go('#africa')"); await rest(p); assert.deepEqual(await hid('africa', ['ZAF', 'NAM', 'BWA', 'ZWE', 'MOZ', 'EGY', 'MAR', 'SEN', 'KEN', 'NGA', 'AGO']), [], size + ' Africa');
-      for (const c of ['senate', 'house']) { await p.evaluate(c => { mandate.ui.chamber = c; mandate.go('#nga-assembly'); }, c); await rest(p); assert.deepEqual(await hid(c), [], `${size} ${c}`); }
+  async covered(p, errors, sizes = [[390, 844], [360, 640], [720, 450], [667, 375]]) { // nothing you may want to tap starts out under the key, the buttons or the sheet: every size, shape, colouring and language
+    for (const [w, h] of sizes) {
+      await p.setViewportSize({ width: w, height: h }); await p.waitForTimeout(250);
+      const bad = await p.evaluate(() => {
+        const s = mandate.scene, out = [], press = q => document.querySelector(q).click();
+        const look = (layer, what) => { const boxes = [...document.querySelectorAll('#legend,#lenses .pill,#tools .card,#panel')].map(e => e.getBoundingClientRect()).filter(r => r.width), hid = s.f[layer].filter(f => { const a = s.where(layer, f), q = s.view.project(a.lon, a.lat, 0); return !q.visible || boxes.some(r => q.x > r.left && q.x < r.right && q.y > r.top && q.y < r.bottom); }).map(f => f.id); if (hid.length) out.push(`${what}: ${hid}`); };
+        for (const v of ['3d', '2d']) for (const l of ['en', 'fr']) {
+          press(`[data-view="${v}"]`); press(`[data-lang=${l}]`); mandate.go('#africa'); for (const k of ['years', 'system', 'election']) { press(`#lenses [data-lens=${k}]`); look('africa', `${v} ${l} ${k}`); }
+          for (const t of ['', '-elections']) { mandate.go('#nga' + t); look('states', `${v} ${l} nga${t}`); } mandate.go('#nga-assembly'); for (const c of ['senate', 'house']) { press(`#body [data-act=chamber][data-key=${c}]`); look(c, `${v} ${l} ${c}`); }
+        } return out;
+      }); assert.deepEqual(bad, [], `${w}x${h}`);
     }
   },
+  uncovered: (p, errors) => tests.covered(p, errors, [[844, 390], [1280, 720], [1100, 700]]),
   async back(p) { // Back leaves, or returns to the last page; it is never trapped
     const base = p.url(); await p.goto('about:blank'); await p.goto(base); await p.waitForFunction('window.mandate'); const hash = () => p.evaluate('location.hash');
     await p.evaluate("mandate.go('#ken')"); await p.goBack(); await p.waitForTimeout(150); assert.equal(await h2(p), 'Who governs Africa');
@@ -125,8 +157,8 @@ const tests = {
     const top = async q => { await p.fill('#q', q); return p.locator('#hits li').first().innerText(); };
     for (const [q, r] of [['nairobi', /Kenya/], ['abuja', /^Abuja/], ['peter obi', /2027 presidential candidate/], ['gowon', /1966/], ['lagos ouest', /Vacant/], ['cote d\'ivoire', /Côte/]]) assert.match(await top(q), r, q);
     await p.fill('#q', 'amupitan'); await p.keyboard.press('Enter'); await p.waitForFunction(() => { const r = document.getElementById('seat-o11')?.getBoundingClientRect(); return r && r.top > 60 && r.bottom < innerHeight; }, null, { timeout: 8000 });
-    await p.evaluate("mandate.go('#africa')"); for (const [q, n] of [["cote d'ivoire", 1], ['guinea bissau', 1], ["n'guesso", 1], ['zzz', 0]]) { await p.fill('.find', q); assert.equal(await p.locator('#countries .item:visible').count(), n, q); assert.equal(await p.locator('.none').innerText(), n ? '' : 'No match.'); }
-    await p.evaluate("mandate.go('#nga-assembly')"); await p.fill('.find', 'lagos'); assert.match(await p.locator('#body').innerText(), /3 of 109/);
+    await p.evaluate("mandate.go('#africa')"); for (const [q, n] of [["cote d'ivoire", 1], ['guinea bissau', 1], ["n'guesso", 1], ['cote d ivoire', 1], ['zzz', 0]]) { await p.fill('.find', q); assert.equal(await p.locator('#countries .item:visible').count(), n, q); assert.equal(await p.locator('.none').innerText(), n ? '' : 'No match.'); }
+    await p.evaluate("mandate.go('#nga-assembly')"); await p.fill('.find', 'lagos'); assert.match(await p.locator('#body').innerText(), /3 of 109/); await p.fill('.find', 'lagos ouest'); assert.match(await p.locator('#body').innerText(), /1 of 109/);
   },
   async dots(p) { // in the time-in-power chart, pointing at a dot names that dot
     await p.evaluate("mandate.go('#ken')"); await p.locator('.strip').scrollIntoViewIfNeeded(); await p.waitForTimeout(400);
@@ -135,6 +167,7 @@ const tests = {
   async time(p) { // one length of time is never told two ways
     const r = await p.evaluate(async () => { const { dur, yearsBetween, cut } = await import('./js/i18n.js'); return [dur('2026-12-08', '2027-02-06'), dur('2026-12-07', '2027-02-06'), dur('2026-12-06', '2027-02-06'), dur('2007-05-29', '2010-05-05'), ...[['2011-01-02', '2026-12-23'], ['2017-01-20', '2026-12-23'], ['2025-12-23', '2026-12-23'], ['2020-12-23', '2026-12-23']].map(([a, b]) => cut(yearsBetween(a, b)))]; });
     assert.deepEqual(r, ['60 days', '61 days', '2 months', '2 years, 11 months', 15, 9.9, 1, 6]);
+    const left = await p.evaluate(async () => { const { termEnd } = await import('./js/data.js'); return Object.fromEntries(['SEN', 'EGY', 'UGA', 'CPV', 'KEN', 'DZA'].map(i => [i, termEnd(mandate.db.country[i])])); }); assert.deepEqual(left, { SEN: '2029-03-24', EGY: '2030-01-01', UGA: '2031-01-15', CPV: '2031-05-17', KEN: '2027-08-10', DZA: '2029-09-30' }); await p.evaluate("mandate.go('#swz')"); assert.doesNotMatch(await p.locator('#body').innerText(), /This mandate/); await p.evaluate("mandate.go('#sen')"); assert.doesNotMatch(await p.locator('#body').innerText(), /3 years left/);
   },
   async broken(p, errors) { // a file that does not load is said out loud, with a way to try again
     await p.route('**/data/africa.json', r => r.abort()); await p.goto('about:blank'); await p.goto(p.base); await p.waitForTimeout(600); assert.match(await p.locator('#body').innerText(), /could not be loaded[\s\S]*Try again/); assert.equal(await p.locator('#boot').count(), 0); errors.length = 0;
@@ -144,6 +177,8 @@ const tests = {
     await p.evaluate("mandate.go('#nga-assembly')"); const key = p.locator('#legend [data-key=other]'), n = +(await key.locator('.n').innerText()); assert(n > 1); await key.click(); assert.equal(await p.locator('#members .item').count(), n); assert.equal(await p.locator('.hemi circle:not([opacity])').count(), n);
     await p.evaluate("mandate.go('#nga-states')"); const g = p.locator('#legend [data-key=other]'), m = +(await g.locator('.n').innerText()); await g.click(); assert.equal(await p.locator('#states .item').count(), m); assert.equal(await p.locator('#states section:not(:has(.item))').count(), 0);
     await p.evaluate("mandate.go('#africa')"); await p.click('#legend [data-act=bin][data-key="4"]'); await p.evaluate("mandate.go('#nga-elections')"); assert.equal(await p.evaluate('mandate.ui.bin'), null);
+    await p.evaluate("mandate.go('#nga')"); await p.click('#body .key[data-key=APM]'); assert.equal(await p.locator('#states .item').count(), 2); await p.goBack(); await p.waitForFunction("location.hash === '#nga'"); await p.waitForTimeout(100); assert.equal(await p.evaluate('mandate.ui.gov'), null); assert.equal(await p.locator('#legend [aria-pressed=true]').count(), 0);
+    await p.evaluate("mandate.go('#africa')"); await p.fill('.find', 'ken'); await p.click('#body .key[data-key=monarchy]'); assert.equal(await p.locator('#countries .item:visible').count(), 1); await p.click('#lenses [data-lens=years]'); assert.equal(await p.inputValue('.find'), 'ken');
   },
   async keyboard(p) { // focus survives every redraw
     const on = () => p.evaluate(() => { const e = document.activeElement; return e.dataset.key || e.dataset.go || e.dataset.lens || e.tagName; });
@@ -151,6 +186,7 @@ const tests = {
     await p.focus('.tabs [data-go="#nga-history"]'); await p.keyboard.press('Enter'); assert.equal(await on(), '#nga-history'); await p.focus('#body .back'); await p.keyboard.press('Enter'); assert.equal(await on(), 'H2');
     await p.evaluate("mandate.go('#nga-states')"); await p.focus('#body .key[data-key=APC]'); await p.keyboard.press('Enter'); assert(await p.evaluate("document.activeElement.classList.contains('key')")); await p.evaluate("mandate.go('#africa')");
     await p.focus('#lenses [data-lens=system]'); await p.keyboard.press('Enter'); assert.equal(await on(), 'system');
+    for (const back of [() => p.keyboard.press('Escape'), () => p.goBack()]) { await p.evaluate("mandate.go('#africa')"); await p.focus('#countries [data-go="#mli"]'); const y = await p.evaluate("document.querySelector('#body').scrollTop"); assert(y > 500); await p.keyboard.press('Enter'); assert.equal(await on(), 'H2'); await back(); await p.waitForFunction("location.hash === '#africa'"); await p.waitForTimeout(100); assert(await p.evaluate("document.activeElement.matches('#countries [data-go=\"#mli\"]')")); assert.equal(await p.evaluate("document.querySelector('#body').scrollTop"), y); }
   },
   async bottom(p) { // on a phone the last line of a page can be read with the sheet half open
     for (const h of ['#ng-lagos', '#africa', '#cod']) { await p.evaluate(h => { mandate.go(h, { fly: false }); const b = document.querySelector('#body'); b.scrollTop = 1e6; }, h); await p.waitForTimeout(100); assert(await p.evaluate(() => document.querySelector('#body').lastElementChild.getBoundingClientRect().bottom <= innerHeight), h); }
@@ -177,7 +213,7 @@ const tests = {
   await new Promise(r => server.listen(0, r)); const url = `http://localhost:${server.address().port}/index.html`, pick = process.argv.slice(2), names = Object.keys(tests).filter(n => !pick.length || pick.includes(n));
   const browser = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] }); let failed = 0;
   const touch = n => ['phone', 'pinch', 'bottom', 'fingers'].includes(n), run = async n => {
-    const c = await browser.newContext({ viewport: touch(n) ? { width: 390, height: 800 } : { width: 1000, height: 640 }, isMobile: touch(n), hasTouch: touch(n), reducedMotion: n === 'motion' ? 'no-preference' : 'reduce', locale: 'en-GB' }), p = await c.newPage(), errors = []; p.base = url;
+    const c = await browser.newContext({ viewport: touch(n) ? { width: 390, height: 800 } : { width: 1000, height: 640 }, isMobile: touch(n), hasTouch: touch(n), deviceScaleFactor: /covered|cycle|glide|names/.test(n) ? 0.25 : 1, /* these measure places, not pixels */ reducedMotion: ['motion', 'glide'].includes(n) ? 'no-preference' : 'reduce', locale: 'en-GB' }), p = await c.newPage(), errors = []; p.base = url;
     p.on('pageerror', e => errors.push(e.message)); p.on('console', m => { if (m.type() === 'error') errors.push(m.text()); }); p.on('requestfailed', r => errors.push('failed ' + r.url())); p.on('response', r => { if (r.status() >= 400) errors.push(r.status() + ' ' + r.url()); if (!r.url().startsWith('http://localhost')) errors.push('outside request ' + r.url()); });
     if (n === 'nogl') await p.addInitScript(() => { const g = HTMLCanvasElement.prototype.getContext; HTMLCanvasElement.prototype.getContext = function (k, ...a) { return k === 'webgl2' ? null : g.call(this, k, ...a); }; });
     try { await p.goto(url + (n === 'later' ? '?today=2027-02-01' : '')); await p.waitForFunction('window.mandate', null, { timeout: 15000 }); await tests[n](p, errors); assert.deepEqual(errors, []); console.log('ok   ' + n); } catch (e) { failed++; console.log('FAIL ' + n + '\n     ' + (e.actual || '') + ' ' + e.message.split('\n').slice(0, 6).join('\n     ')); }

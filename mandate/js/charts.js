@@ -15,7 +15,7 @@ export function bars(rows) {
 /** parts: { key, label, n, color, hatch, act } : one bar split into parts, with a 2px gap */
 export const stack = parts => `<div class="stack">${parts.map(p => `<button data-act="${p.act}" data-key="${esc(p.key)}" class="${p.hatch ? 'hatch' : ''}${p.off ? ' off' : ''}" style="--n:${p.n};--c:${p.color}" aria-label="${esc(p.label)}${t('colon')}${p.n}" title="${esc(p.label)}${t('colon')}${p.n}"></button>`).join('')}</div>`;
 /** One legend entry: a button that filters, or plain text when there is nothing to filter (act 'none'). */
-export const key = p => `<${p.act === 'none' ? 'span class="key"' : `button class="key${p.off ? ' off' : ''}" data-act="${p.act}" data-key="${esc(p.key)}" aria-pressed="${!!p.on}"`}><span class="sw${p.round ? ' round' : ''}${p.hatch ? ' hatch' : ''}${p.empty ? ' empty' : ''}" style="--c:${p.color}"></span><span>${esc(p.label)}</span><span class="n num">${p.n}</span></${p.act === 'none' ? 'span' : 'button'}>`;
+export const key = p => `<${p.act === 'none' ? `span class="key${p.wide ? ' wide' : ''}"` : `button class="key${p.off ? ' off' : ''}" data-act="${p.act}" data-key="${esc(p.key)}" aria-pressed="${!!p.on}"`}><span class="sw${p.round ? ' round' : ''}${p.hatch ? ' hatch' : ''}${p.empty ? ' empty' : ''}" style="--c:${p.color}"></span><span>${esc(p.label)}</span>${p.n == null ? '' : `<span class="n num">${p.n}</span>`}</${p.act === 'none' ? 'span' : 'button'}>`;
 
 /** Where one leader's time in power falls among all of Africa's. */
 export function strip(id) {
