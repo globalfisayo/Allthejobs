@@ -28,6 +28,9 @@ for c in cs:
     if n.get('precision') == 'day': need(n['date'] > AS_OF, f'{i}: next election already passed')
     need(c.get('sources'), f'{i}: no sources')
 
+# Polling days the electoral commission has published. Any other governorship date is an estimate.
+VOTES = {'governors': '2027-02-06'}
+
 # Nigeria: 36 states and the FCT, 109 senators, 360 representatives, every seat drawable
 st, seats = {s['code']: s for s in N['states']}, N['seats']; by = collections.Counter(s['chamber'] for s in seats)
 need(len(st) == 37, f'{len(st)} states'); need(by == {'senate': 109, 'house': 360}, f'seats: {dict(by)}'); need(len({s['id'] for s in seats}) == 469, 'seat ids repeat')
@@ -39,7 +42,7 @@ per = collections.Counter(s['st'] for s in seats if s['chamber'] == 'senate'); n
 known = {p['abbr'] for p in N['federal']['parties']}
 for k, s in st.items():
     need(s['governor'].get('name'), f'{k}: no governor'); day(s['governor'].get('since'), f'{k}.governor.since'); need(s.get('deputy', {}).get('name') or k == 'FC' or (s.get('deputy') or {}).get('note'), f'{k}: no deputy')
-    if k != 'FC': day(s['lastElection']['date'], f'{k}.last'); day(s['nextElection']['date'], f'{k}.next'); day(s['termEnds'], f'{k}.termEnds'); need(s['governor']['party'] in known, f'{k}: unknown party {s["governor"]["party"]}')
+    if k != 'FC': day(s['lastElection']['date'], f'{k}.last'); day(s['nextElection']['date'], f'{k}.next'); day(s['termEnds'], f'{k}.termEnds'); need(s['nextElection'].get('precision', 'day') != 'day' or s['nextElection']['date'] == VOTES['governors'], f'{k}: {s["nextElection"]["date"]} is not a date INEC has set, so it needs a precision'); need(s['governor']['party'] in known, f'{k}: unknown party {s["governor"]["party"]}')
 for s in seats:
     w = s['id']; need(s['status'] in ('sitting', 'vacant', 'disputed'), f'{w}: status'); need(s.get('area'), f'{w}: no area')
     if s['status'] == 'vacant': need(s.get('vacancy', {}).get('reason'), f'{w}: vacancy unexplained')

@@ -66,6 +66,7 @@ export function anchor(f) {
       const dx = bx - ax, dy = by - ay, l = dx * dx + dy * dy;
       const t = l ? Math.max(0, Math.min(1, ((x - ax) * dx + (y - ay) * dy) / l)) : 0;
       d = Math.min(d, (ax + t * dx - x) ** 2 + (ay + t * dy - y) ** 2);
+      if (d <= score) return d; // cannot beat the best point so far
     }
     return d;
   };

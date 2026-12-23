@@ -16,7 +16,7 @@ export class View {
     this.lon = -70; this.lat = 6; this.dist = 5; this.tilt = 0; this.k = 1; // current camera
     this.flat = false; this.userTilt = 0;
     this.w = this.h = 1; this.inset = { top: 0, right: 0, bottom: 0, left: 0 };
-    this.vel = null; this.fly = null; this.morph = null;
+    this.vel = null; this.fly = null; this.morph = null; this.matrices();
   }
   get maxDist() { return this.flat ? Math.max(5, 11 / Math.max(0.6, this.w / this.h)) : 6; }
 
@@ -71,28 +71,32 @@ export class View {
     const { f, asp, sx, sy, c, s } = this.basis, e = this.eye;
     const nx = ((x / this.w) * 2 - 1 - sx) * asp / f, ny = (1 - (y / this.h) * 2 - sy) / f;
     const d = [nx, ny * c + s, ny * s - c]; // view ray (nx, ny, -1) turned back into the world
-    const la0 = this.lat * RAD;
-    if (this.k < 0.5) {
+    const la0 = this.lat * RAD, k = this.k;
+    if (k < 1e-3) {
       const t = (lift - e[2]) / d[2];
       if (!(t > 0)) return null;
       const lat = unmiller(e[1] + d[1] * t + miller(la0)) / RAD, lon = this.lon + (e[0] + d[0] * t) / RAD;
       return Math.abs(lat) > 90 ? null : [wrap(lon), lat];
     }
-    const r = 1 + lift, o = [e[0], e[1], e[2] + 1];
+    const bent = p => k * p + (1 - k) * miller(p), b0 = k * bent(la0), r = 1 / k + lift, o = [e[0], e[1], e[2] + 1 / k];
     const A = d[0] ** 2 + d[1] ** 2 + d[2] ** 2, B = o[0] * d[0] + o[1] * d[1] + o[2] * d[2], C = o[0] ** 2 + o[1] ** 2 + o[2] ** 2 - r * r;
     const q = B * B - A * C;
     if (q < 0) return null;
     const t = (-B - Math.sqrt(q)) / A;
     const p = [(o[0] + d[0] * t) / r, (o[1] + d[1] * t) / r, (o[2] + d[2] * t) / r];
-    const sb = p[1] * Math.cos(la0) + p[2] * Math.sin(la0), cz = p[2] * Math.cos(la0) - p[1] * Math.sin(la0);
-    return [wrap(this.lon + Math.atan2(p[0], cz) / RAD), Math.asin(clamp(sb, -1, 1)) / RAD];
+    const sb = p[1] * Math.cos(b0) + p[2] * Math.sin(b0), cz = p[2] * Math.cos(b0) - p[1] * Math.sin(b0);
+    const lam = Math.atan2(p[0], cz) / k, ph = Math.asin(clamp(sb, -1, 1)) / k;
+    if (Math.abs(lam) > Math.PI + 1e-9 || Math.abs(ph) > bent(Math.PI / 2) + 1e-9) return null; // beyond the edge of the sheet
+    let la = clamp(ph, -1.57, 1.57);
+    if (k < 0.999) for (let i = 0; i < 5; i++) la = clamp(la - (bent(la) - ph) / (k + (1 - k) / Math.cos(0.8 * la)), -1.57, 1.57);
+    return [wrap(this.lon + lam / RAD), la / RAD];
   }
 
   setCentre(lon, lat) { this.lon = wrap(lon); const m = this.flat ? 78 : 85; this.lat = clamp(lat, -m, m); }
 
   pan(dx, dy) {
     const s = this.perPixel / RAD;
-    this.setCentre(this.lon - (dx * s) / Math.max(0.3, Math.cos(this.lat * RAD) * this.k + (1 - this.k)), this.lat + (dy * s) / Math.max(0.5, Math.cos(this.tilt)));
+    this.setCentre(this.lon - (dx * s) / Math.max(0.3, Math.cos(this.lat * RAD) * this.k + (1 - this.k)), this.lat + (dy * s * lerp(Math.cos(0.8 * this.lat * RAD), 1, this.k)) / Math.max(0.5, Math.cos(this.tilt)));
   }
 
   /** Zoom, keeping the point under (x, y) where it is. */
@@ -102,9 +106,10 @@ export class View {
     this.dist = clamp(this.dist * factor, 0.012, this.maxDist);
     this.tilt = clamp(this.autoTilt() + this.userTilt, 0, 65 * RAD);
     this.matrices();
-    const after = before && this.unproject(x, y);
-    if (after && this.dist < 3) this.setCentre(this.lon + wrap(before[0] - after[0]), this.lat + before[1] - after[1]);
-    this.matrices();
+    if (before && (this.flat || this.dist < this.worldDist)) for (let i = 0; i < 3; i++) {
+      const after = this.unproject(x, y); if (!after) break;
+      this.setCentre(this.lon + wrap(before[0] - after[0]), this.lat + before[1] - after[1]); this.matrices();
+    }
   }
 
   /** Distance and centre that show a lon/lat box in the free part of the screen. */
@@ -141,12 +146,13 @@ export class View {
 
   /** Switch between globe and flat map. */
   setFlat(flat, ms = 1500) {
-    this.flat = flat;
+    this.flat = flat; this.userTilt = 0;
     const to = flat ? 0 : 1;
-    if (ms <= 0) { this.k = to; this.morph = null; } else this.morph = { t: 0, ms, from: this.k, to };
+    if (ms <= 0) { this.k = to; this.morph = null; this.tilt = this.autoTilt(); } else this.morph = { t: 0, ms, from: this.k, to };
   }
 
-  get moving() { return !!(this.fly || this.morph || this.vel); }
+  get tiltWant() { return clamp(this.autoTilt() + this.userTilt, 0, 65 * RAD); }
+  get moving() { return !!(this.fly || this.morph || this.vel || Math.abs(this.tiltWant - this.tilt) > 1e-3); }
 
   step(dt) {
     if (this.morph) {
@@ -158,7 +164,7 @@ export class View {
       const f = this.fly; f.t = Math.min(1, f.t + dt / f.ms);
       const e = ease(f.t);
       this.setCentre(f.from.lon + f.dl * e, lerp(f.from.lat, f.lat, e));
-      this.dist = clamp(Math.exp(lerp(Math.log(f.from.dist), Math.log(f.dist), e) + f.hump * Math.sin(Math.PI * e)), 0.012, 9);
+      this.dist = clamp(Math.exp(lerp(Math.log(f.from.dist), Math.log(f.dist), e) + f.hump * Math.sin(Math.PI * e)), 0.012, Math.max(9, this.maxDist));
       this.tilt = lerp(f.from.tilt, f.tilt, e);
       if (f.t === 1) this.fly = null;
     } else {
@@ -167,8 +173,7 @@ export class View {
         this.pan(v.x * dt, v.y * dt); v.x *= drop; v.y *= drop;
         if (Math.hypot(v.x, v.y) < 0.01) this.vel = null;
       }
-      const want = clamp(this.autoTilt() + this.userTilt, 0, 65 * RAD);
-      this.tilt += (want - this.tilt) * (1 - Math.exp(-dt / 140));
+      this.tilt += (this.tiltWant - this.tilt) * (1 - Math.exp(-dt / 140));
     }
   }
 }

@@ -123,13 +123,14 @@ export class Scene {
     for (const g of this.tags.values()) {
       let f = g.f; // a state's name may sit on top of a coloured district
       if (on && g.layer === 'states' && (this.level.name === 'nigeria' || this.level.id === g.f.id)) { const k = on + g.f.id; this.beneath ||= {}; const a = this.where('states', g.f); f = this.beneath[k] ||= this.f[on].find(x => contains(x, a.lon, a.lat)) || g.f; }
-      const c = f.fillNow; if (c) { const v = luma(c) < 0.3; if (g.light !== v) { g.light = v; g.el.classList.toggle('on-dark', v); } if (g.el.classList.contains('dot')) g.el.style.setProperty('--c', `rgb(${c.map(x => Math.round(x * 255))})`); }
+      const c = f.fillNow; if (c) { const v = luma(c) < 0.18; if (g.light !== v) { g.light = v; g.el.classList.toggle('on-dark', v); } if (g.el.classList.contains('dot')) g.el.style.setProperty('--c', `rgb(${c.map(x => Math.round(x * 255))})`); }
     }
   }
-  where(layer, f) { const k = layer + ':' + f.id; if (!this.anchors.has(k)) this.anchors.set(k, anchor(f)); return this.anchors.get(k); }
+  /** Best spot for a name: worked out when the map files were built, or here for a shape that came without one. */
+  where(layer, f) { const k = layer + ':' + f.id; if (!this.anchors.has(k)) { const a = f.props.at; this.anchors.set(k, a ? { lon: a[0], lat: a[1], room: a[2], half: a[3] } : anchor(f)); } return this.anchors.get(k); }
 
   placeLabels() {
-    const v = this.view, inNg = this.level.name === 'nigeria' || this.level.name === 'state', used = [], cos = Math.cos(v.tilt);
+    const v = this.view, inNg = this.level.name === 'nigeria' || this.level.name === 'state', used = [...(this.keepOut || [])], cos = Math.cos(v.tilt);
     const active = inNg ? (this.level.seats && this.level.name === 'state' ? ['africa', 'states', this.level.seats] : ['africa', 'states']) : ['africa'];
     const list = [];
     for (const g of this.tags.values()) {
@@ -179,7 +180,7 @@ export class Scene {
   // ---- camera moves
   frame(which, ms) {
     if (this.still.matches) ms = 0;
-    const v = this.view; v.inset = { ...this.insetWant };
+    const v = this.view; v.inset = { ...this.insetWant }; this.framed = which; this.own = true; // own: nobody has moved the camera since
     if (which === 'world') { const w = v.flat ? { lon: 12, lat: 12 } : { lat: 8 }; v.flyTo({ ...w, dist: v.worldDist }, ms); }
     else if (which === 'africa') { const f = v.fit(AFRICA, v.flat ? 1.04 : 1.24); v.flyTo(v.flat ? f : { lon: 17, lat: 2, dist: Math.min(f.dist, v.worldDist) }, ms); }
     else {
@@ -189,7 +190,7 @@ export class Scene {
       const g = v.fit(main, which.startsWith('africa:') && f.id !== 'NGA' ? 2.1 : 1.16);
       v.flyTo({ ...g, dist: Math.max(g.dist, small ? 0.05 : 0.02) }, ms);
     }
-    this.hold(6000); this.wake();
+    this.framedDist = v.fly ? v.fly.dist : v.dist; this.hold(6000); this.wake();
   }
   mainBox(f) { // ignore far-flung islands when framing a country
     const big = f.polys.map(p => ({ p, a: area({ polys: [p] }) })).sort((a, b) => b.a - a.a), out = [Infinity, Infinity, -Infinity, -Infinity];
@@ -201,15 +202,17 @@ export class Scene {
     v.setFlat(flat, this.still.matches ? 0 : 1500); this.wake();
   }
   setInset(i) { this.insetWant = i; if (!this.ready || this.still.matches) this.inset = { ...i }; this.wake(); }
-  zoom(factor) { if (this.still.matches) { const v = this.view; v.zoomAt(factor, ...this.middle()); this.wake(); this.zoomEnd(); } else { this.goal += Math.log(factor); this.at = this.middle(); this.wake(); } this.hold(); }
+  zoom(factor) { this.own = false; if (this.still.matches) { const v = this.view; v.zoomAt(factor, ...(this.at = this.middle())); this.wake(); this.zoomEnd(); } else { this.goal += Math.log(factor); this.at = this.middle(); this.wake(); } this.hold(); }
   middle() { const { w, h } = this.view, i = this.insetWant; return [(i.left + w - i.right) / 2, (i.top + h - i.bottom) / 2]; }
   setSpin(on) { this.spin = on; this.idleAt = on ? 0 : Infinity; this.on.spin?.(on); this.wake(); }
   hold(ms = 5000) { this.idleAt = Math.max(this.idleAt === Infinity ? 0 : this.idleAt, performance.now() + ms); }
-  get canSpin() { return this.spin && !this.view.flat && ['africa', 'world'].includes(this.level.name); }
+  get canSpin() { return this.spin && !this.view.flat && this.view.dist > 2 && ['africa', 'world'].includes(this.level.name); }
 
   resize() {
     const w = this.stage.clientWidth, h = this.stage.clientHeight; if (!w || !h) return;
-    this.r.resize(w, h, Math.min(2, devicePixelRatio || 1)); this.view.resize(w, h); this.wake();
+    const v = this.view, same = v.w === w && v.h === h; v.resize(w, h); this.size = [w, h, Math.min(2, devicePixelRatio || 1)]; // the canvas itself is resized just before it is redrawn
+    if (!same && this.framed && this.own) this.frame(this.framed, v.fly ? 600 : 0);
+    this.wake();
   }
 
   wake() { if (!this.raf) { this.last = 0; this.raf = requestAnimationFrame(t => this.tick(t)); } }
@@ -231,6 +234,8 @@ export class Scene {
       } else { this.pace = 0; clearTimeout(this.nap); this.nap = setTimeout(() => this.wake(), wait + 20); }
     } else this.pace = 0;
     v.step(dt); v.matrices();
+    const q = Math.min(2, devicePixelRatio || 1); if (this.r.dpr !== q && v.w > 1) this.size = [v.w, v.h, q];
+    if (this.size) { this.r.resize(...this.size); this.size = null; }
     let eased = false; for (const l of this.r.layers) eased = l.tick(dt) || eased;
     const t = this.t;
     if (t) this.r.render(v, { surface: t.gap, glow: t.glow, glowAlpha: t.glowAlpha, glowFall: t.glowFall, glowDrop: t.glowDrop });
@@ -239,14 +244,15 @@ export class Scene {
   }
   /** After a hands-on zoom, tell the app where we ended up so that it can go a level deeper or shallower. */
   zoomEnd() { clearTimeout(this.ze); this.ze = setTimeout(() => { if (!this.down && !this.view.fly) this.on.zoomed?.(); }, 160); }
-  under() { return this.hit(...this.middle()); }
+  under() { return this.hit(...(this.at || this.middle())); }
 
   gestures() {
-    const el = this.canvas, v = this.view, pts = new Map(); let start = null, trail = [], pinch = null, moved = false;
+    const el = this.canvas, v = this.view, pts = new Map(); let start = null, trail = [], pinch = null, pinched = false, moved = false;
     const xy = e => { const r = el.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
     const grab = (x, y) => { const hold = v.dist < 1.6 && v.unproject(x, y); return hold || null; };
     el.addEventListener('contextmenu', e => e.preventDefault());
     el.addEventListener('pointerdown', e => {
+      const was = this.picked, r = xy(e); if (was && e.timeStamp - was.t < 350 && Math.hypot(r[0] - was.x, r[1] - was.y) < 12) return; // second half of a double click
       el.setPointerCapture?.(e.pointerId); const p = xy(e); pts.set(e.pointerId, p); this.down = true; v.fly = null; v.vel = null; this.goal = 0; this.hold();
       if (pts.size === 1) { start = p; moved = false; trail = [[...p, performance.now()]]; this.tilting = e.button === 2 || e.ctrlKey; }
       if (pts.size === 2) { const [a, b] = [...pts.values()]; pinch = { d: Math.hypot(a[0] - b[0], a[1] - b[1]), m: [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2] }; moved = true; }
@@ -258,10 +264,10 @@ export class Scene {
       pts.set(e.pointerId, p); this.hold();
       if (pts.size === 2 && pinch) {
         const [a, b] = [...pts.values()], d = Math.hypot(a[0] - b[0], a[1] - b[1]), m = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
-        v.matrices(); v.zoomAt(pinch.d / Math.max(d, 1), ...m); v.pan(m[0] - pinch.m[0], m[1] - pinch.m[1]); pinch = { d, m }; this.wake(); return;
+        v.matrices(); v.zoomAt(pinch.d / Math.max(d, 1), ...m); v.pan(m[0] - pinch.m[0], m[1] - pinch.m[1]); pinch = { d, m }; pinched = true; this.own = false; this.at = m; this.wake(); return;
       }
       if (!moved && Math.hypot(p[0] - start[0], p[1] - start[1]) < 5) return;
-      if (!moved) { moved = true; this.setHot(null); this.on.hover(null); el.style.cursor = 'grabbing'; }
+      if (!moved) { moved = true; this.own = false; this.setHot(null); this.on.hover(null); el.style.cursor = 'grabbing'; }
       if (this.tilting) { if (!v.flat) v.userTilt = Math.max(-v.autoTilt(), Math.min(65 * RAD - v.autoTilt(), v.userTilt + (q[1] - p[1]) * 0.005)); }
       else {
         v.matrices(); const from = grab(...q), to = from && grab(...p);
@@ -273,8 +279,8 @@ export class Scene {
       if (!pts.delete(e.pointerId)) return;
       if (pts.size) { pinch = null; start = [...pts.values()][0]; trail = []; return; }
       this.down = false; el.style.cursor = 'grab'; this.hold();
-      if (pinch) { pinch = null; this.zoomEnd(); }
-      else if (!moved && e.type === 'pointerup' && e.button === 0) { const h = this.hit(...start); this.on.pick(h, ...start); }
+      if (pinched) { pinch = null; pinched = false; this.zoomEnd(); }
+      else if (!moved && e.type === 'pointerup' && e.button === 0) { const h = this.hit(...start); this.on.pick(h, ...start); if (h && h.layer !== 'world') this.picked = { t: performance.now(), x: start[0], y: start[1] }; }
       else if (moved && !this.tilting && trail.length > 2 && !this.still.matches) {
         const a = trail[0], b = trail[trail.length - 1], dt = Math.max(8, b[2] - a[2]);
         if (performance.now() - b[2] < 60) v.vel = { x: Math.max(-3, Math.min(3, (b[0] - a[0]) / dt)), y: Math.max(-3, Math.min(3, (b[1] - a[1]) / dt)) };
@@ -282,15 +288,15 @@ export class Scene {
       this.wake();
     };
     el.addEventListener('pointerup', up); el.addEventListener('pointercancel', up);
-    el.addEventListener('pointerleave', () => { this.over = false; this.setHot(null); this.on.hover(null); this.hold(1800); this.wake(); });
+    el.addEventListener('pointerleave', e => { if (e.pointerType === 'touch') return; this.over = false; this.setHot(null); this.on.hover(null); this.hold(1800); this.wake(); });
     el.addEventListener('wheel', e => {
       e.preventDefault(); const px = e.deltaY * (e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? 400 : 1);
-      this.goal = Math.max(-2.5, Math.min(2.5, this.goal + px * (e.ctrlKey ? 0.009 : 0.0016))); this.at = xy(e); v.fly = null; this.hold(); this.wake();
+      this.goal = Math.max(-2.5, Math.min(2.5, this.goal + px * (e.ctrlKey ? 0.009 : 0.0016))); this.at = xy(e); v.fly = null; this.own = false; this.hold(); this.wake();
     }, { passive: false });
-    el.addEventListener('dblclick', e => { const p = xy(e), h = this.hit(...p); if (!h || h.layer === 'world') { this.goal -= 0.8; this.at = p; this.wake(); } });
+    el.addEventListener('dblclick', e => { const p = xy(e), h = this.hit(...p); if (!h || h.layer === 'world') { this.goal -= 0.8; this.at = p; this.own = false; this.wake(); } });
     el.addEventListener('keydown', e => {
       const s = v.w * 0.12, k = { ArrowLeft: [s, 0], ArrowRight: [-s, 0], ArrowUp: [0, s], ArrowDown: [0, -s] }[e.key];
-      if (k) { v.matrices(); v.pan(...k); } else if (e.key === '+' || e.key === '=') this.zoom(0.7); else if (e.key === '-') this.zoom(1.43); else return;
+      if (k) { v.matrices(); v.pan(...k); this.own = false; } else if (e.key === '+' || e.key === '=') this.zoom(0.7); else if (e.key === '-') this.zoom(1.43); else return;
       e.preventDefault(); this.hold(); this.wake();
     });
   }

@@ -13,7 +13,7 @@ vacant seats, terms and election dates. English and French.
 |---|---|
 | Turn or move the map | Drag, or arrow keys. Right-drag tilts the globe |
 | Zoom | Scroll, pinch, `+` / `-`. Zooming into Nigeria or a state opens it; zooming out climbs back |
-| Open something | Click it on the map, in the panel, or search (`/`) for a country, leader, state or seat |
+| Open something | Click it on the map, in the panel, or search (Ctrl K, or ⌘K on a Mac) for a country, leader, state or seat |
 | Go back up | `Esc`, or the World › Africa › Nigeria trail |
 | Single out a group | Click a colour in the legend, or a party in the seat chart |
 

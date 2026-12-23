@@ -12,11 +12,12 @@ from PIL import Image, ImageOps
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 OUT, CREDITS = ROOT / 'img' / 'people', ROOT / 'data' / 'credits.json'
+# Ask for 500 px: it is one of Wikimedia's standard widths, which are cached; odd widths get throttled.
 UA = {'User-Agent': 'mandate-map-portraits/1.0 (static site build script)'}
 W, H = 176, 208
 
 
-def get(url, tries=5):
+def get(url, tries=9):
     for i in range(tries):
         try:
             with urllib.request.urlopen(urllib.request.Request(url, headers=UA), timeout=30) as r:
@@ -24,7 +25,7 @@ def get(url, tries=5):
         except urllib.error.HTTPError as e:
             if e.code not in (429, 503) or i == tries - 1:
                 raise
-            time.sleep(min(30, int(e.headers.get('Retry-After') or 2 ** (i + 1))))
+            time.sleep(min(60, max(int(e.headers.get('Retry-After') or 0), 2 ** (i + 1))))
 
 
 def api(host, **q):
@@ -62,6 +63,11 @@ def crop(raw):
     return im.resize((W, H), Image.LANCZOS)
 
 
+def save(credits):
+    lines = ',\n'.join(f'{json.dumps(k, ensure_ascii=False)}:{json.dumps(v, ensure_ascii=False)}' for k, v in sorted(credits.items()))
+    CREDITS.write_text('{\n' + lines + '\n}\n', 'utf-8')
+
+
 def main():
     credits = json.loads(CREDITS.read_text('utf-8')) if CREDITS.exists() else {}
     want = [t for t in people() if t not in credits]
@@ -71,7 +77,7 @@ def main():
     clean = lambda s: re.sub(r'\s+', ' ', re.sub(r'<[^>]+>', '', s or '')).strip()[:120]
     for i in range(0, len(want), 40):
         batch = want[i:i + 40]
-        q = api('en.wikipedia.org', action='query', titles='|'.join(batch), redirects=1, prop='pageimages', piprop='name|thumbnail', pithumbsize=440, pilicense='free', pilimit=50)['query']
+        q = api('en.wikipedia.org', action='query', titles='|'.join(batch), redirects=1, prop='pageimages', piprop='name|thumbnail', pithumbsize=500, pilicense='free', pilimit=50)['query']
         alias = {t: t for t in batch}
         for step in ('normalized', 'redirects'):
             m = {x['from']: x['to'] for x in q.get(step, [])}
@@ -95,8 +101,8 @@ def main():
                 print('skipped', title, e, file=sys.stderr)
                 continue
             credits[title] = {'file': f'{slug}.webp', 'by': clean(x.get('Artist', {}).get('value')) or 'Unknown', 'licence': clean(x.get('LicenseShortName', {}).get('value')), 'url': m['descriptionurl']}
-            time.sleep(0.15)
-        CREDITS.write_text('{\n' + ',\n'.join(f'{json.dumps(k, ensure_ascii=False)}:{json.dumps(v, ensure_ascii=False)}' for k, v in sorted(credits.items())) + '\n}\n', 'utf-8')
+            time.sleep(0.4)
+            save(credits)
         print(f'{min(i + 40, len(want))}/{len(want)} looked up, {len(credits)} portraits')
 
 

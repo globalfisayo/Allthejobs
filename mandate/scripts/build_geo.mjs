@@ -7,11 +7,18 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
+import { decode, anchor } from '../js/geo.js';
 const [src, mods] = process.argv.slice(2);
 const ms = createRequire(path.resolve(mods, 'x.js'))('mapshaper');
 const out = new URL('../data/geo/', import.meta.url).pathname;
 fs.mkdirSync(out, { recursive: true });
 const read = f => JSON.parse(fs.readFileSync(path.join(src, f)));
+/** Work out here where each name sits best inside its shape, so that phones do not have to. */
+const labels = text => {
+  const topo = JSON.parse(text);
+  for (const [name, o] of Object.entries(topo.objects)) { const at = Object.fromEntries(decode(topo, name).map(f => [f.id, anchor(f)])); for (const g of o.geometries) { const a = at[g.properties.id]; if (a) g.properties.at = [a.lon, a.lat, a.room, a.half].map(x => +x.toFixed(4)); } }
+  return JSON.stringify(topo);
+};
 const save = (f, s) => { fs.writeFileSync(out + f, s); console.log(f, (s.length / 1024).toFixed(0) + ' KB'); };
 
 /* ---- countries ---- */
@@ -27,7 +34,7 @@ const world = { type: 'FeatureCollection', features: read('ne50.json').features.
   type: 'Feature', properties: { id: f.properties.ADM0_A3, en: f.properties.NAME_EN, fr: f.properties.NAME_FR }, geometry: f.geometry })) };
 
 const a = await ms.applyCommands('-i africa.json -dissolve2 id -simplify visvalingam weighted interval=2200 keep-shapes -filter-islands min-area=6km2 -clean -o africa.topo.json format=topojson quantization=60000', { 'africa.json': JSON.stringify(africa) });
-save('africa.json', a['africa.topo.json'].toString().replaceAll('"africa"', '"shapes"'));
+save('africa.json', labels(a['africa.topo.json'].toString().replaceAll('"africa"', '"shapes"')));
 const w = await ms.applyCommands('-i world.json -simplify visvalingam weighted interval=14000 keep-shapes -filter-islands min-area=400km2 -clean -o world.topo.json format=topojson quantization=20000', { 'world.json': JSON.stringify(world) });
 save('world.json', w['world.topo.json'].toString().replaceAll('"world"', '"shapes"'));
 
@@ -45,4 +52,4 @@ const n = await ms.applyCommands([
   '-dissolve2 fc copy-fields=st + name=house', '-target lga -dissolve2 sd copy-fields=st + name=senate', '-target lga -dissolve2 st + name=states',
   '-target house -each "id=fc;delete fc" -target senate -each "id=sd;delete sd" -target states -each "id=st;delete st"',
   '-o nigeria.json format=topojson quantization=60000 target=states,senate,house'].join(' '), inp);
-save('nigeria.json', n['nigeria.json'].toString());
+save('nigeria.json', labels(n['nigeria.json'].toString()));
