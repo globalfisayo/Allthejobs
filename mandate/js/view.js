@@ -3,7 +3,7 @@
 import { RAD } from './geo.js';
 
 export const FOV = 30 * RAD;
-const TAN = Math.tan(FOV / 2);
+const TAN = Math.tan(FOV / 2), FAR = 16; // no view needs to be farther away than this
 export const miller = p => 1.25 * Math.log(Math.tan(Math.PI / 4 + 0.4 * p));
 const unmiller = y => 2.5 * Math.atan(Math.exp(0.8 * y)) - 0.625 * Math.PI;
 const wrap = d => ((((d + 180) % 360) + 360) % 360) - 180;
@@ -18,7 +18,7 @@ export class View {
     this.w = this.h = 1; this.inset = { top: 0, right: 0, bottom: 0, left: 0 };
     this.vel = null; this.fly = null; this.morph = null; this.matrices();
   }
-  get maxDist() { return this.flat ? Math.max(5, 11 / Math.max(0.6, this.w / this.h)) : 6; }
+  get maxDist() { return this.flat ? Math.max(this.h < 480 ? 8 : 5, 11 / Math.max(0.6, this.w / this.h)) : Math.max(6, this.worldDist); }
 
   resize(w, h, inset) { this.w = w; this.h = h; if (inset) this.inset = inset; }
 
@@ -99,14 +99,14 @@ export class View {
     this.setCentre(this.lon - (dx * s) / Math.max(0.3, Math.cos(this.lat * RAD) * this.k + (1 - this.k)), this.lat + (dy * s * lerp(Math.cos(0.8 * this.lat * RAD), 1, this.k)) / Math.max(0.5, Math.cos(this.tilt)));
   }
 
-  /** Zoom, keeping the point under (x, y) where it is. */
+  /** Zoom, keeping the point under (x, y) where it is; zooming out lets go of it early, or a shrinking globe would roll away with it. */
   zoomAt(factor, x, y) {
     this.fly = null;
     const before = this.unproject(x, y);
     this.dist = clamp(this.dist * factor, 0.012, this.maxDist);
     this.tilt = clamp(this.autoTilt() + this.userTilt, 0, 65 * RAD);
     this.matrices();
-    if (before && (this.flat || this.dist < this.worldDist)) for (let i = 0; i < 3; i++) {
+    if (before && (this.flat || this.dist < this.worldDist * (factor > 1 ? 0.25 : 1))) for (let i = 0; i < 3; i++) {
       const after = this.unproject(x, y); if (!after) break;
       this.setCentre(this.lon + wrap(before[0] - after[0]), this.lat + before[1] - after[1]); this.matrices();
     }
@@ -132,7 +132,7 @@ export class View {
     const { w, h, inset } = this, fw = Math.max(120, w - inset.left - inset.right), fh = Math.max(120, h - inset.top - inset.bottom);
     if (this.flat) return clamp(((2 * Math.PI * h) / fw) / (2 * TAN), 2, this.maxDist);
     const half = (Math.min(fw, fh) / h) * TAN * 0.9; // tangent of the globe's angular radius
-    return clamp(1 / Math.sin(Math.atan(half)) - 1, 2, this.maxDist);
+    return clamp(1 / Math.sin(Math.atan(half)) - 1, 2, FAR);
   }
 
   flyTo({ lon = this.lon, lat = this.lat, dist = this.dist }, ms = 1300) {
@@ -164,7 +164,7 @@ export class View {
       const f = this.fly; f.t = Math.min(1, f.t + dt / f.ms);
       const e = ease(f.t);
       this.setCentre(f.from.lon + f.dl * e, lerp(f.from.lat, f.lat, e));
-      this.dist = clamp(Math.exp(lerp(Math.log(f.from.dist), Math.log(f.dist), e) + f.hump * Math.sin(Math.PI * e)), 0.012, Math.max(9, this.maxDist));
+      this.dist = clamp(Math.exp(lerp(Math.log(f.from.dist), Math.log(f.dist), e) + f.hump * Math.sin(Math.PI * e)), 0.012, FAR);
       this.tilt = lerp(f.from.tilt, f.tilt, e);
       if (f.t === 1) this.fly = null;
     } else {

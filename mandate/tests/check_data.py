@@ -40,6 +40,7 @@ for ch in ('senate', 'house'):
     need(sorted(drawn) == sorted(s['id'] for s in seats if s['chamber'] == ch), f'{ch}: shapes and seats disagree')
 per = collections.Counter(s['st'] for s in seats if s['chamber'] == 'senate'); need(all(per[k] == (1 if k == 'FC' else 3) for k in st), f'senators per state: {per}')
 known = {p['abbr'] for p in N['federal']['parties']}
+LAST_YEAR = f"{int(N['asOf'][:4]) - 1}{N['asOf'][4:7]}"
 for k, s in st.items():
     need(s['governor'].get('name'), f'{k}: no governor'); day(s['governor'].get('since'), f'{k}.governor.since'); need(s.get('deputy', {}).get('name') or k == 'FC' or (s.get('deputy') or {}).get('note'), f'{k}: no deputy')
     if k != 'FC': day(s['lastElection']['date'], f'{k}.last'); day(s['nextElection']['date'], f'{k}.next'); day(s['termEnds'], f'{k}.termEnds'); need(s['nextElection'].get('precision', 'day') != 'day' or s['nextElection']['date'] == VOTES['governors'], f'{k}: {s["nextElection"]["date"]} is not a date INEC has set, so it needs a precision'); need(s['governor']['party'] in known, f'{k}: unknown party {s["governor"]["party"]}')
@@ -47,6 +48,7 @@ for s in seats:
     w = s['id']; need(s['status'] in ('sitting', 'vacant', 'disputed'), f'{w}: status'); need(s.get('area'), f'{w}: no area')
     if s['status'] == 'vacant': need(s.get('vacancy', {}).get('reason'), f'{w}: vacancy unexplained')
     else: need(s.get('name') and s.get('party'), f'{w}: no name or party'); need(s.get('party') in known, f'{w}: unknown party {s.get("party")}')
+    if s.get('partyAsOf') and s['partyAsOf'] < LAST_YEAR: need(s.get('confidence') == 'low', f'{w}: party last seen {s["partyAsOf"]}, so it must be marked as unconfirmed')
     if s.get('since') and not re.fullmatch(r'\d{4}(-\d\d){1,2}', s['since']): E.append(f'{w}: since {s["since"]}')
 names = collections.Counter(s['name'] for s in seats if s.get('name')); need(not [n for n, c in names.items() if c > 1], f'one person in two seats: {[n for n, c in names.items() if c > 1]}')
 cand = N['federal']['president']['election']['candidates']; votes = N['federal']['president']['election'].get('validVotes')

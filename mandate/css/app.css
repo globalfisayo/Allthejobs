@@ -40,7 +40,7 @@ svg.i { width:16px; height:16px; fill:none; stroke:currentColor; stroke-width:1.
 #stage { position:fixed; inset:0; background:radial-gradient(120% 90% at 40% 45%,var(--surface),var(--page) 70%) }
 #stage canvas { width:100%; height:100%; display:block; touch-action:none; cursor:grab; outline-offset:-4px }
 .labels { position:absolute; inset:0; overflow:hidden; pointer-events:none }
-.tag { position:absolute; left:0; top:0; font-size:11px; font-weight:600; letter-spacing:-.005em; line-height:1; white-space:nowrap; color:#000; text-shadow:0 0 2px #fff,0 0 2px #fff,0 0 3px #fff,0 0 4px #fff; opacity:0; transition:opacity .22s; will-change:transform }
+.tag { position:absolute; left:0; top:0; font-size:11px; font-weight:600; letter-spacing:-.005em; line-height:1; white-space:nowrap; color:#000; text-shadow:0 0 2px #fff,0 0 2px #fff,0 0 3px #fff,0 0 4px #fff; opacity:0; transition:opacity .22s }
 .tag.on { opacity:1 } .tag.on-dark { color:#fff; text-shadow:0 0 2px #000,0 0 2px #000,0 0 3px #000,0 0 4px #000 }
 .tag.dot { width:11px; height:11px; border-radius:50%; background:var(--c,var(--none)); box-shadow:0 0 0 2px var(--gap),0 0 0 3px var(--line-2) }
 .tag.dot.on { opacity:1 } .tag.seat { font-size:10.5px }
@@ -62,7 +62,7 @@ body::before { content:''; position:fixed; z-index:2; left:0; top:0; width:600px
 .seg button { min-width:34px; height:24px; padding:0 9px; border-radius:99px; font-size:11.5px; font-weight:700; color:var(--ink-3); transition:background .18s,color .18s }
 .seg button:hover { color:var(--ink) } .seg button[aria-pressed=true] { background:var(--ink); color:var(--surface) }
 .sub { left:24px; top:76px; right:calc(var(--panel) + 40px); display:grid; gap:10px; justify-items:start }
-.crumbs { display:flex; align-items:center; gap:2px; font-size:12px; font-weight:650; color:var(--ink-3); min-height:22px }
+.crumbs { display:flex; align-items:center; gap:2px; font-size:12px; font-weight:650; color:var(--ink-2); min-height:22px }
 .crumbs button { padding:2px 6px; border-radius:6px } .crumbs button:hover { color:var(--ink); background:var(--surface-3) } .crumbs [aria-current] { color:var(--ink); padding:2px 6px } .crumbs svg { width:11px; height:11px }
 
 .search { position:relative; width:min(300px,30vw) }
@@ -93,6 +93,7 @@ abbr { text-decoration:underline dotted var(--line-2); text-underline-offset:3px
 /* ---- the panel */
 .panel { position:fixed; z-index:4; top:64px; right:16px; bottom:16px; width:var(--panel); display:flex; flex-direction:column; overflow:hidden; box-shadow:var(--shadow-lg) }
 .scroll { overflow:auto; flex:1; padding:20px 20px 26px; scrollbar-width:thin; scrollbar-color:var(--line-2) transparent; overscroll-behavior:contain }
+.scroll:has(.tabs) { scroll-padding-top:52px } /* moving up by keyboard: stop below the sticky tabs */
 .scroll > * { animation:rise .34s cubic-bezier(.2,.8,.3,1) both } @keyframes rise { from { opacity:0; transform:translateY(7px) } }
 .grip { display:none }
 .panel h2:focus, .panel:focus { outline:0 } .panel h2 { font-size:25px; font-weight:800; letter-spacing:-.035em; line-height:1.12 } .panel h3 { font-size:14px; font-weight:750; letter-spacing:-.015em }
@@ -102,9 +103,9 @@ abbr { text-decoration:underline dotted var(--line-2); text-underline-offset:3px
 section { margin-top:24px } section > header { display:flex; align-items:baseline; justify-content:space-between; gap:10px; margin-bottom:10px } section > header .fine { text-align:right; white-space:nowrap }
 .kpis { display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-top:16px } .kpi { padding:11px 13px; border:1px solid var(--line); border-radius:11px; background:var(--surface-2); text-align:left; display:block; width:100% } button.kpi { transition:border-color .16s,transform .16s } button.kpi:hover { border-color:var(--ink-3); transform:translateY(-1px) }
 .kpi .num { font-size:25px; font-weight:700; line-height:1.15; display:block } .kpi .num small { font-size:12px; font-weight:600; color:var(--ink-3); margin-left:3px } .kpi span:last-child { font-size:11.5px; color:var(--ink-2); line-height:1.35; display:block; margin-top:2px }
-.person { display:grid; grid-template-columns:auto 1fr; gap:13px; padding:13px; border:1px solid var(--line); border-radius:12px; background:var(--surface) } .person + .person { margin-top:8px } .person.main { border-left:4px solid var(--red) } .person h4 { font-size:16px; font-weight:750; letter-spacing:-.02em; line-height:1.22 } .person .role { font-size:11.5px; color:var(--ink-3); font-weight:600; line-height:1.35 } .person p { font-size:12.5px; color:var(--ink-2); line-height:1.45; margin-top:3px } .person .wide { grid-column:1/-1 } .person .wide p::first-letter, .item small::first-letter { text-transform:uppercase }
+.person { display:grid; grid-template-columns:auto 1fr; gap:13px; padding:13px; border:1px solid var(--line); border-radius:12px; background:var(--surface) } .person > div { min-width:0 } .person + .person { margin-top:8px } .person.main { border-left:4px solid var(--red) } .person h4 { font-size:16px; font-weight:750; letter-spacing:-.02em; line-height:1.22 } .person .role { font-size:11.5px; color:var(--ink-3); font-weight:600; line-height:1.35 } .person p { font-size:12.5px; color:var(--ink-2); line-height:1.45; margin-top:3px } .person .wide { grid-column:1/-1 } .person .wide p::first-letter, .item small::first-letter { text-transform:uppercase }
 .face { width:62px; height:74px; border-radius:9px; object-fit:cover; object-position:50% 18%; background:var(--surface-3); flex:none } .face.s { width:44px; height:52px; border-radius:8px } .face.none { display:grid; place-items:center; font-weight:750; font-size:18px; color:var(--red-deep); letter-spacing:-.03em } .face.s.none { font-size:14px }
-.chip { display:inline-flex; align-items:center; gap:6px; font-size:11.5px; font-weight:650; color:var(--ink-2); padding:2px 9px 2px 7px; border-radius:99px; background:var(--surface-2); border:1px solid var(--line); white-space:nowrap; line-height:1.5 } .chips { display:flex; flex-wrap:wrap; gap:5px; margin-top:7px }
+.chip { display:inline-flex; align-items:center; gap:6px; font-size:11.5px; font-weight:650; color:var(--ink-2); padding:2px 9px 2px 7px; border-radius:99px; background:var(--surface-2); border:1px solid var(--line); max-width:100%; line-height:1.5 } .chips { display:flex; flex-wrap:wrap; gap:5px; margin-top:7px }
 .meter { height:11px; border-radius:99px; background:var(--surface-4); position:relative; margin:9px 0 6px } .meter i { position:absolute; inset:0 auto 0 0; border-radius:99px; background:var(--red); animation:grow .8s cubic-bezier(.2,.8,.2,1) both; transform-origin:0 50% } .meter.gold i { background:var(--gold) } @keyframes grow { from { transform:scaleX(0) } }
 .ends { display:flex; justify-content:space-between; gap:12px; font-size:11.5px; color:var(--ink-3); line-height:1.4 } .ends b { color:var(--ink-2); font-weight:650 } .ends > :last-child { text-align:right }
 .facts { display:grid; border-top:1px solid var(--line) } .facts > div { display:grid; grid-template-columns:118px 1fr; gap:12px; padding:9px 0; border-bottom:1px solid var(--line); font-size:13px } .facts dt { color:var(--ink-3); font-size:12px; line-height:1.6 } .facts dd { font-weight:550; line-height:1.45 } .facts dd small { display:block; color:var(--ink-2); font-weight:400; font-size:12px; line-height:1.45; margin-top:1px }
@@ -120,7 +121,8 @@ section { margin-top:24px } section > header { display:flex; align-items:baselin
 .years { display:grid; gap:0 } .reign { display:grid; grid-template-columns:78px 1fr; gap:12px; padding:8px 0; border-top:1px solid var(--line); font-size:13px } .reign:first-child { border:0 } .reign .num { font-size:11.5px; color:var(--ink-3); padding-top:1px } .reign b { font-weight:650 } .reign small { color:var(--ink-2); font-size:12px; display:block; line-height:1.4 }
 .src { list-style:none; padding:0; display:grid; gap:4px } .src a { font-size:12px; color:var(--ink-2); text-decoration-color:var(--line-2); text-underline-offset:2px; overflow-wrap:anywhere } .src a:hover { color:var(--ink); text-decoration-color:currentColor }
 details > summary { cursor:pointer; font-size:12.5px; font-weight:650; color:var(--ink-2); padding:4px 0; list-style-position:outside } details[open] > summary { margin-bottom:6px }
-.find { width:100%; height:34px; border-radius:9px; border:1px solid var(--line-2); background:var(--surface-2); padding:0 12px; font-size:13px; outline:0 } .find:focus { border-color:var(--ink) }
+.find { width:100%; height:34px; border-radius:9px; border:1px solid var(--line-2); background:var(--surface-2); padding:0 12px; font-size:13px; outline:0 } .find:focus { border-color:var(--ink) } .fine.none:not(:empty) { padding:10px 0 }
+@media (pointer:coarse) { .search input, .find { font-size:16px } } /* smaller, and iPhones zoom the whole page in */
 .boot { position:fixed; inset:0; display:grid; place-items:center; z-index:8; pointer-events:none; transition:opacity .5s } .boot span { width:34px; height:34px; border-radius:50%; border:3px solid var(--line); border-top-color:var(--red); animation:turn .9s linear infinite } .boot.done { opacity:0 } @keyframes turn { to { transform:rotate(1turn) } }
 .nogl { position:absolute; inset:0 calc(var(--panel) + 40px) 0 24px; display:grid; place-content:center; text-align:center; color:var(--ink-2) }
 
@@ -134,8 +136,8 @@ details > summary { cursor:pointer; font-size:12.5px; font-weight:650; color:var
   .tools { right:12px; bottom:calc(var(--sheet) + 10px) } .tools .zoom { display:none }
   body[data-sheet=full] :is(.legend,.tools,.sub) { visibility:hidden }
   .panel { left:0; right:0; top:auto; bottom:0; width:auto; height:calc(100dvh - 60px); border-radius:18px 18px 0 0; transform:translateY(calc(100% - var(--sheet))); transition:transform .36s cubic-bezier(.2,.85,.25,1) } .panel.drag { transition:none }
-  .grip { display:block; flex:none; padding:9px 0 7px; touch-action:none; cursor:grab; width:100% } .grip i { display:block; width:38px; height:4px; border-radius:9px; background:var(--line-2); margin:auto }
-  .scroll { flex:none; height:calc(var(--sheet) - 20px); padding:4px 18px calc(30px + env(safe-area-inset-bottom)) } .tabs { margin:12px -18px 0; padding:0 18px; top:-4px } .panel h2 { font-size:22px } .nogl { inset:60px 20px 55vh }
+  .grip { display:block; flex:none; padding:14px 0 12px; touch-action:none; cursor:grab; width:100% } .grip i { display:block; width:38px; height:4px; border-radius:9px; background:var(--ink-3); margin:auto }
+  .scroll { flex:none; height:calc(var(--sheet) - 30px); padding:4px 18px calc(30px + env(safe-area-inset-bottom)) } .tabs { margin:12px -18px 0; padding:0 18px; top:-4px } .panel h2 { font-size:22px } .nogl { inset:60px 20px 55vh }
 }
 @media (max-width:374px) { .brand h1 { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%) } }
 @media (max-height:420px) { .legend .keys, .legend p { display:none } .legend:not(:has(.ramp)) { display:none } }

@@ -1,6 +1,6 @@
 // Small charts as HTML or SVG strings. Marks carry colour; words stay in ink.
-import { t, num, L } from './i18n.js';
-import { db, years, median, led, partyKey, partyVar, inParty } from './data.js';
+import { t, num, cut } from './i18n.js';
+import { db, years, median, partyKey, partyVar, inParty } from './data.js';
 
 export const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
@@ -9,7 +9,7 @@ export const meter = (share, cls = '') => `<div class="meter ${cls}" aria-hidden
 /** rows: { label, sub, value, text, color, go } */
 export function bars(rows) {
   const max = Math.max(...rows.map(r => r.value), 1e-9);
-  return `<div class="bars">${rows.map(r => `<${r.go ? `button data-go="${r.go}"` : 'div'} class="bar"${r.hover ? ` data-hover="${esc(r.hover)}"` : ''}><b>${esc(r.label)}${r.sub ? `<small>${esc(r.sub)}</small>` : ''}</b><span class="num">${esc(r.text)}</span><i style="--w:${((r.value / max) * 100).toFixed(1)};--c:${r.color || 'var(--red)'}"></i></${r.go ? 'button' : 'div'}>`).join('')}</div>`;
+  return `<div class="bars">${rows.map(r => `<${r.go ? `button data-go="${r.go}"` : 'div'} class="bar"${r.hover ? ` data-hover="${esc(r.hover)}"` : ''}><b>${esc(r.label)}${r.sub ? ` <small>${esc(r.sub)}</small>` : ''}</b><span class="num">${esc(r.text)}</span><i style="--w:${((r.value / max) * 100).toFixed(1)};--c:${r.color || 'var(--red)'}"></i></${r.go ? 'button' : 'div'}>`).join('')}</div>`;
 }
 
 /** parts: { key, label, n, color, hatch, act } : one bar split into parts, with a 2px gap */
@@ -25,17 +25,20 @@ export function strip(id) {
   for (const { c, y: v } of all) {
     let k = 0; while (lanes[k] !== undefined && X(v) - lanes[k] < 7.6) k++; lanes[k] = X(v);
     const dy = y - (k % 2 ? 1 : -1) * Math.ceil(k / 2) * 7.6;
-    if (c.iso3 === id) me = `<circle cx="${X(v)}" cy="${dy}" r="6.5" fill="var(--red)" stroke="var(--surface)" stroke-width="2"/>`;
-    else dots += `<circle cx="${X(v)}" cy="${dy}" r="3.2" fill="var(--mark)" stroke="var(--surface)" stroke-width="1"/>`;
+    if (c.iso3 === id) me = `<circle data-iso="${id}" cx="${X(v)}" cy="${dy}" r="6.5" fill="var(--red)" stroke="var(--surface)" stroke-width="2"/>`;
+    else dots += `<circle data-iso="${c.iso3}" cx="${X(v)}" cy="${dy}" r="3.2" fill="var(--mark)" stroke="var(--surface)" stroke-width="1"/>`;
   }
   const ticks = [0, 10, 20, 30, 40, 50].filter(v => v <= top).map(v => `<text x="${Math.min(x1 - 6, Math.max(x0, X(v)))}" y="${H - 1}" text-anchor="${v ? 'middle' : 'start'}">${v}</text>`).join('');
-  return `<svg class="strip" viewBox="0 0 ${W} ${H}" data-strip="${id}" role="img" aria-label="${esc(t('compare'))}${t('colon')}${num(years(db.country[id]), 1)}; ${t('median')} ${num(med, 1)}"><path d="M${X(med)} 14V${H - 14}" stroke="var(--ink-3)" stroke-dasharray="2 3"/><text x="${X(med) + 5}" y="12">${t('median')} ${num(med, 1)}</text>${dots}${me}${ticks}</svg>`;
+  return `<svg class="strip" viewBox="0 0 ${W} ${H}" data-strip="${id}" role="img" aria-label="${esc(t('compare'))}${t('colon')}${num(cut(years(db.country[id])), 1)}; ${t('median')} ${num(cut(med), 1)}"><path d="M${X(med)} 14V${H - 14}" stroke="var(--ink-3)" stroke-dasharray="2 3"/><text x="${X(med) + 5}" y="12">${t('median')} ${num(cut(med), 1)}</text>${dots}${me}${ticks}</svg>`;
 }
-/** Nearest dot in a strip, for hover. */
-export function stripAt(svg, clientX, clientY) {
-  const r = svg.getBoundingClientRect(), W = 380, x = ((clientX - r.left) / r.width) * W, all = db.countries.map(c => ({ c, y: years(c) })), top = Math.ceil(Math.max(...all.map(a => a.y)) / 10) * 10;
-  const v = ((x - 6) / 368) * top; return clientY > r.top + 8 ? all.reduce((a, b) => (Math.abs(b.y - v) < Math.abs(a.y - v) ? b : a)).c : null;
+/** Nearest dot in a chart, for hover and clicks: bigger targets than the dots themselves. */
+function dotAt(svg, sel, clientX, clientY, reach) {
+  let best = null, d = reach; const m = svg.getScreenCTM(); if (!m) return null; const x = (clientX - m.e) / m.a, y = (clientY - m.f) / m.d;
+  for (const c of svg.querySelectorAll(sel)) { const k = Math.hypot(c.cx.baseVal.value - x, c.cy.baseVal.value - y); if (k < d) { d = k; best = c; } }
+  return best;
 }
+export const stripAt = (svg, x, y) => db.country[dotAt(svg, '[data-iso]', x, y, 14)?.dataset.iso];
+export const seatAt = (svg, x, y) => dotAt(svg, '[data-seat]', x, y, 16);
 
 /** Seats laid out as rows of a half circle, filled party by party from left to right. */
 export function hemiSeats(n, rows, r0, r1) {
@@ -53,10 +56,3 @@ export function hemicycle(list, total, only) {
   const n = list.filter(s => inParty(who(s), only)).length;
   return `<svg class="hemi" viewBox="0 0 380 200" role="img" aria-label="${esc(t(senate ? 'senate' : 'house'))}">${dots}<text x="190" y="172" font-size="${senate ? 40 : 36}">${n}</text><text class="cap" x="190" y="190">${esc(only ? ({ vacant: t('vacant'), other: t('other') }[only] || only) : t('seats'))}</text></svg>`;
 }
-export function seatAt(svg, clientX, clientY) {
-  let best = null, d = 16; const m = svg.getScreenCTM(); if (!m) return null; const x = (clientX - m.e) / m.a, y = (clientY - m.f) / m.d;
-  for (const c of svg.querySelectorAll('[data-seat]')) { const k = Math.hypot(c.cx.baseVal.value - x, c.cy.baseVal.value - y); if (k < d) { d = k; best = c; } }
-  return best;
-}
-export const sinceYears = c => led(c);
-export { L };

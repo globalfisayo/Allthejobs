@@ -67,10 +67,10 @@ shaped like `africa.json`.
 ## Sources and limits
 
 - **People, parties, elections:** each country and seat lists its own sources; checked on the date shown in the app.
-  Party switching in Nigeria was heavy in 2025 and 2026. Where a member's party could not be confirmed recently, it is marked.
+  Party switching in Nigeria was heavy in 2025 and 2026. Where a member's party could not be confirmed recently, it is marked with a `~`.
 - **Borders:** [Natural Earth](https://www.naturalearthdata.com/) (public domain) and Nigerian local government areas
   from OCHA / Office of the Surveyor General (CC BY-IGO). They show where things are and take no side:
-  Western Sahara is drawn as disputed, Somaliland within Somalia.
+  Western Sahara is drawn whole, up to 27°40′ N, and hatched as disputed; Somaliland is within Somalia.
 - **Senate districts and House seats** are joined up from local government areas. Five areas (Lagos Island, Mushin,
   Oshodi-Isolo, Surulere, Port Harcourt) each hold two House seats, drawn as one shape.
 - **Portraits:** Wikimedia Commons, free licences only, cropped and resized. Photographer and licence for each are in

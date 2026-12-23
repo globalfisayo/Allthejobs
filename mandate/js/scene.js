@@ -69,7 +69,7 @@ export class Scene {
       const p = this.paint.africa?.(f.id) || { color: t.none }, c = typeof p.color === 'string' ? hex(p.color) : p.color, h = isHot('africa', f.id);
       const sel = level.name === 'country' && level.id === f.id, away = inNg || (level.name === 'country' && !sel) || p.dim;
       const fill = away && !h ? dimmed(c) : c;
-      l.africa.look(f.id, { fill, height: inNg ? (h ? LAND * 1.4 : 0) : LAND * (sel ? 2.1 : h ? 2 : 1), hatch: p.hatch ? (away && !h ? 0.25 : 0.62) : 0, line: sel || h ? t.ink : t.gap, lineWidth: sel || h ? 1.35 : 1 });
+      l.africa.look(f.id, { fill, height: inNg ? (h ? LAND * 1.4 : 0) : LAND * (sel ? 2.1 : h ? 2 : 1), hatch: p.hatch && !inNg ? (away && !h ? 0.25 : 0.62) : 0, line: sel || h ? t.ink : t.gap, lineWidth: sel || h ? 1.35 : 1 });
       f.fillNow = fill;
     }
     l.states.show(inNg ? 1 : 0);
@@ -106,15 +106,15 @@ export class Scene {
     this.f.states.forEach(f => add('states', f, 'state'));
     this.pen = document.createElement('canvas').getContext('2d');
   }
-  /** names: (layer, id) -> { full, short } */
-  setNames(names) { this.names = names; for (const g of this.tags.values()) { const n = names(g.layer, g.f.id); if (n) { g.full = n.full; g.short = n.short; g.sized = false; } } this.labelSet(); this.wake(); }
+  /** names: (layer, id) -> { full, short, code }; the longest that fits is shown */
+  setNames(names) { this.names = names; for (const g of this.tags.values()) { const n = names(g.layer, g.f.id); if (n) { Object.assign(g, { short: '', code: '' }, n); g.sized = false; } } this.labelSet(); this.wake(); }
   labelSet() {
     const want = this.level.name === 'state' && this.level.seats ? this.f[this.level.seats].filter(f => f.props.st === this.level.id).map(f => [this.level.seats, f]) : [];
     for (const [k, g] of this.tags) if (g.seat && !want.some(([l, f]) => k === l + ':' + f.id)) { g.el.remove(); this.tags.delete(k); }
     for (const [layer, f] of want) {
       const k = layer + ':' + f.id; let g = this.tags.get(k);
       if (!g) { const el = document.createElement('span'); el.className = 'tag seat'; this.labels.append(el); g = { el, layer, f, on: false, seat: true }; this.tags.set(k, g); }
-      const n = this.names?.(layer, f.id); if (n) { g.full = n.full; g.short = n.short; g.sized = false; }
+      const n = this.names?.(layer, f.id); if (n) { Object.assign(g, { short: '', code: '' }, n); g.sized = false; }
     }
     this.tint();
   }
@@ -142,18 +142,17 @@ export class Scene {
       if (!show) { this.hide(g); continue; }
       const a = this.where(g.layer, g.f), p = v.project(a.lon, a.lat, (Math.min(v.dist, 2.6) / 2.6) * (inNg ? STATE : LAND));
       if (!p.visible || p.facing < 0.12 || p.x < -40 || p.y < 40 || p.x > v.w + 40 || p.y > v.h + 10) { this.hide(g); continue; }
-      if (!g.sized) { this.pen.font = '600 11px Inter, system-ui, sans-serif'; g.wFull = this.pen.measureText(g.full).width; g.wShort = this.pen.measureText(g.short || '').width; g.sized = true; }
+      if (!g.sized) { this.pen.font = '600 11px Inter, system-ui, sans-serif'; g.sizes = [g.full, g.short, g.code].filter(Boolean).map(s => [s, this.pen.measureText(s).width]); g.sized = true; }
       const px = RAD / v.perPixel, squash = v.k * Math.cos(a.lat * RAD) + 1 - v.k; list.push({ g, p, isDot, room: a.room * px, half: a.half * px * squash * (v.k > 0.5 ? Math.max(0.3, Math.cos((a.lon - v.lon) * RAD * v.k)) : 1) });
     }
     list.sort((a, b) => b.room - a.room);
     for (const { g, p, isDot, room, half } of list) {
       if (isDot) { if (room > 7) this.hide(g); else this.put(g, '', p); continue; } // the ring gives way once the island itself is big enough
-      const fits = w => w / 2 < half + 1 && room * cos > 5;
-      const text = fits(g.wFull) ? g.full : g.short && fits(g.wShort) ? g.short : '';
-      if (!text) { this.hide(g); continue; }
-      const w = (text === g.full ? g.wFull : g.wShort) / 2 + 3, box = [p.x - w, p.y - 8, p.x + w, p.y + 8];
+      const best = room * cos > 5 && g.sizes.find(([, w]) => w / 2 < half + 1);
+      if (!best) { this.hide(g); continue; }
+      const w = best[1] / 2 + 3, box = [p.x - w, p.y - 8, p.x + w, p.y + 8];
       if (used.some(u => u[0] < box[2] && u[2] > box[0] && u[1] < box[3] && u[3] > box[1])) { this.hide(g); continue; }
-      used.push(box); this.put(g, text, p);
+      used.push(box); this.put(g, best[0], p);
     }
   }
   hide(g) { if (g.on) { g.on = false; g.el.classList.remove('on'); } }
@@ -180,8 +179,8 @@ export class Scene {
   // ---- camera moves
   frame(which, ms) {
     if (this.still.matches) ms = 0;
-    const v = this.view; v.inset = { ...this.insetWant }; this.framed = which; this.own = true; // own: nobody has moved the camera since
-    if (which === 'world') { const w = v.flat ? { lon: 12, lat: 12 } : { lat: 8 }; v.flyTo({ ...w, dist: v.worldDist }, ms); }
+    const v = this.view; v.inset = { ...this.insetWant }; this.due = false; this.framed = which; this.own = true; // own: nobody has moved the camera since
+    if (which === 'world') { const w = v.flat ? { lon: 12, lat: 12 } : { lon: 17, lat: 8 }; v.flyTo({ ...w, dist: v.worldDist }, ms); }
     else if (which === 'africa') { const f = v.fit(AFRICA, v.flat ? 1.04 : 1.24); v.flyTo(v.flat ? f : { lon: 17, lat: 2, dist: Math.min(f.dist, v.worldDist) }, ms); }
     else {
       const f = this.byId.get(which); if (!f) return;
@@ -193,7 +192,8 @@ export class Scene {
     this.framedDist = v.fly ? v.fly.dist : v.dist; this.hold(6000); this.wake();
   }
   mainBox(f) { // ignore far-flung islands when framing a country
-    const big = f.polys.map(p => ({ p, a: area({ polys: [p] }) })).sort((a, b) => b.a - a.a), out = [Infinity, Infinity, -Infinity, -Infinity];
+    const at = this.dots.includes(f.id) && this.where('africa', f); // small island states: stay with the island that carries the name
+    const big = f.polys.filter(p => !at || Math.abs(p[0][0][0] - at.lon) < 4).map(p => ({ p, a: area({ polys: [p] }) })).sort((a, b) => b.a - a.a), out = [Infinity, Infinity, -Infinity, -Infinity];
     for (const { p, a } of big) if (a > big[0].a * 0.08) for (const [x, y] of p[0]) { out[0] = Math.min(out[0], x); out[1] = Math.min(out[1], y); out[2] = Math.max(out[2], x); out[3] = Math.max(out[3], y); }
     return out;
   }
@@ -204,9 +204,10 @@ export class Scene {
   setInset(i) { this.insetWant = i; if (!this.ready || this.still.matches) this.inset = { ...i }; this.wake(); }
   zoom(factor) { this.own = false; if (this.still.matches) { const v = this.view; v.zoomAt(factor, ...(this.at = this.middle())); this.wake(); this.zoomEnd(); } else { this.goal += Math.log(factor); this.at = this.middle(); this.wake(); } this.hold(); }
   middle() { const { w, h } = this.view, i = this.insetWant; return [(i.left + w - i.right) / 2, (i.top + h - i.bottom) / 2]; }
-  setSpin(on) { this.spin = on; this.idleAt = on ? 0 : Infinity; this.on.spin?.(on); this.wake(); }
+  setSpin(on) { this.spin = on; if (on && !this.canSpin && !this.view.flat) this.frame(this.level.name, 900); this.idleAt = on ? 0 : Infinity; this.on.spin?.(on); this.wake(); }
   hold(ms = 5000) { this.idleAt = Math.max(this.idleAt === Infinity ? 0 : this.idleAt, performance.now() + ms); }
-  get canSpin() { return this.spin && !this.view.flat && this.view.dist > 2 && ['africa', 'world'].includes(this.level.name); }
+  /** Close up, a turning globe would only take the map away from you. */
+  get canSpin() { const v = this.view; return this.spin && !v.flat && (v.fly ? v.fly.dist : v.dist) > 2 && ['africa', 'world'].includes(this.level.name); }
 
   resize() {
     const w = this.stage.clientWidth, h = this.stage.clientHeight; if (!w || !h) return;
@@ -243,7 +244,7 @@ export class Scene {
     if (busy || eased || v.moving) this.raf = requestAnimationFrame(t => this.tick(t)); else { this.last = 0; this.on.settled?.(); }
   }
   /** After a hands-on zoom, tell the app where we ended up so that it can go a level deeper or shallower. */
-  zoomEnd() { clearTimeout(this.ze); this.ze = setTimeout(() => { if (!this.down && !this.view.fly) this.on.zoomed?.(); }, 160); }
+  zoomEnd() { this.due = true; clearTimeout(this.ze); this.ze = setTimeout(() => { if (!this.due || this.down || this.view.fly) return; this.due = false; this.on.zoomed?.(); }, 160); }
   under() { return this.hit(...(this.at || this.middle())); }
 
   gestures() {
@@ -253,14 +254,21 @@ export class Scene {
     el.addEventListener('contextmenu', e => e.preventDefault());
     el.addEventListener('pointerdown', e => {
       const was = this.picked, r = xy(e); if (was && e.timeStamp - was.t < 350 && Math.hypot(r[0] - was.x, r[1] - was.y) < 12) return; // second half of a double click
+      if (pts.size === 2) return; // a third finger changes nothing
+      if (el.matches(':focus-visible')) el.blur(); // the keyboard ring goes once the mouse takes over
+      if (this.goal) this.due = true; // grabbed in mid-zoom: still say where it ended
       el.setPointerCapture?.(e.pointerId); const p = xy(e); pts.set(e.pointerId, p); this.down = true; v.fly = null; v.vel = null; this.goal = 0; this.hold();
-      if (pts.size === 1) { start = p; moved = false; trail = [[...p, performance.now()]]; this.tilting = e.button === 2 || e.ctrlKey; }
+      if (pts.size === 1) { start = p; moved = false; trail = [[...p, e.timeStamp]]; this.tilting = e.button === 2 || e.ctrlKey; }
       if (pts.size === 2) { const [a, b] = [...pts.values()]; pinch = { d: Math.hypot(a[0] - b[0], a[1] - b[1]), m: [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2] }; moved = true; }
       this.wake();
     });
     el.addEventListener('pointermove', e => {
       const p = xy(e), q = pts.get(e.pointerId);
-      if (!q) { if (e.pointerType !== 'touch') { this.over = true; const h = this.hit(...p); this.setHot(h && h.layer !== 'world' ? h : null); el.style.cursor = h && h.layer !== 'world' ? 'pointer' : 'grab'; this.on.hover(h, ...p); } return; }
+      if (!q) {
+        if (e.pointerType === 'touch' || (!e.movementX && !e.movementY)) return; // zero movement: the page changed under a resting mouse
+        const h = this.hit(...p); this.over = !!h; this.setHot(h && h.layer !== 'world' ? h : null); el.style.cursor = h && h.layer !== 'world' ? 'pointer' : 'grab'; this.on.hover(h, ...p);
+        if (!h) { this.hold(1800); this.wake(); } return; // over open sea the globe only pauses
+      }
       pts.set(e.pointerId, p); this.hold();
       if (pts.size === 2 && pinch) {
         const [a, b] = [...pts.values()], d = Math.hypot(a[0] - b[0], a[1] - b[1]), m = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
@@ -273,7 +281,7 @@ export class Scene {
         v.matrices(); const from = grab(...q), to = from && grab(...p);
         if (to) v.setCentre(v.lon + wrap(from[0] - to[0]), v.lat + from[1] - to[1]); else v.pan(p[0] - q[0], p[1] - q[1]);
       }
-      trail.push([...p, performance.now()]); if (trail.length > 6) trail.shift(); this.wake();
+      trail.push([...p, e.timeStamp]); if (trail.length > 6) trail.shift(); this.wake();
     });
     const up = e => {
       if (!pts.delete(e.pointerId)) return;
@@ -283,18 +291,20 @@ export class Scene {
       else if (!moved && e.type === 'pointerup' && e.button === 0) { const h = this.hit(...start); this.on.pick(h, ...start); if (h && h.layer !== 'world') this.picked = { t: performance.now(), x: start[0], y: start[1] }; }
       else if (moved && !this.tilting && trail.length > 2 && !this.still.matches) {
         const a = trail[0], b = trail[trail.length - 1], dt = Math.max(8, b[2] - a[2]);
-        if (performance.now() - b[2] < 60) v.vel = { x: Math.max(-3, Math.min(3, (b[0] - a[0]) / dt)), y: Math.max(-3, Math.min(3, (b[1] - a[1]) / dt)) };
+        if (e.timeStamp - b[2] < 60) v.vel = { x: Math.max(-3, Math.min(3, (b[0] - a[0]) / dt)), y: Math.max(-3, Math.min(3, (b[1] - a[1]) / dt)) };
       }
+      if (this.due) this.zoomEnd();
       this.wake();
     };
     el.addEventListener('pointerup', up); el.addEventListener('pointercancel', up);
     el.addEventListener('pointerleave', e => { if (e.pointerType === 'touch') return; this.over = false; this.setHot(null); this.on.hover(null); this.hold(1800); this.wake(); });
     el.addEventListener('wheel', e => {
-      e.preventDefault(); const px = e.deltaY * (e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? 400 : 1);
+      e.preventDefault(); const px = e.deltaY * (e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? 400 : 1); if (!px) return;
       this.goal = Math.max(-2.5, Math.min(2.5, this.goal + px * (e.ctrlKey ? 0.009 : 0.0016))); this.at = xy(e); v.fly = null; this.own = false; this.hold(); this.wake();
     }, { passive: false });
-    el.addEventListener('dblclick', e => { const p = xy(e), h = this.hit(...p); if (!h || h.layer === 'world') { this.goal -= 0.8; this.at = p; this.own = false; this.wake(); } });
+    el.addEventListener('dblclick', e => { if (this.picked && e.timeStamp - this.picked.t < 600) return; /* the first click already opened something */ const p = xy(e), h = this.hit(...p); if (!h || h.layer === 'world') { this.goal -= 0.8; this.at = p; this.own = false; this.wake(); } });
     el.addEventListener('keydown', e => {
+      if (e.ctrlKey || e.metaKey || e.altKey) return; // the browser's own zoom and Back
       const s = v.w * 0.12, k = { ArrowLeft: [s, 0], ArrowRight: [-s, 0], ArrowUp: [0, s], ArrowDown: [0, -s] }[e.key];
       if (k) { v.matrices(); v.pan(...k); this.own = false; } else if (e.key === '+' || e.key === '=') this.zoom(0.7); else if (e.key === '-') this.zoom(1.43); else return;
       e.preventDefault(); this.hold(); this.wake();

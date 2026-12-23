@@ -61,7 +61,17 @@ const tests = {
     const [x, y] = await at(p, 'africa', 'DZA'); await p.touchscreen.tap(x, y); await rest(p); assert.equal(await h2(p), 'Algeria');
     const wide = await p.evaluate(() => { const b = document.querySelector('#body'); const out = []; for (const h of ['#africa', '#nga', '#nga-assembly', '#nga-elections', '#ng-lagos', '#cod']) { mandate.go(h, { fly: false }); if (b.scrollWidth > b.clientWidth) out.push(h); } return out; }); assert.deepEqual(wide, []);
     await p.evaluate("mandate.go('#ng-delta', { fly: false })"); const ab = p.locator('#body abbr').first(); await ab.scrollIntoViewIfNeeded(); await ab.tap(); assert.equal(await p.locator('#tip.on p').innerText(), await ab.getAttribute('title'));
-    await p.tap('#q'); await p.waitForTimeout(200); await p.fill('#q', 'maroc'); assert.match(await p.locator('#hits').innerText(), /Morocco/);
+    await p.tap('#q'); await p.waitForTimeout(200); await p.fill('#q', 'maroc'); assert.match(await p.locator('#hits').innerText(), /Morocco/); await p.locator('#hits li').first().tap(); await p.waitForTimeout(500); assert.equal(await h2(p), 'Morocco');
+  },
+  async fingers(p) { // on a phone: search results scroll and do not leak the tap, a flick moves the sheet, a list filter gets the room it needs
+    const cdp = await p.context().newCDPSession(p), send = (type, timestamp, ...pts) => cdp.send('Input.dispatchTouchEvent', { type, timestamp, touchPoints: pts.map(([x, y], id) => ({ x, y, id })) }), hash = () => p.evaluate('location.hash'), at0 = () => p.evaluate('document.body.dataset.sheet');
+    const swipe = async (x, y, to) => { const t = Date.now() / 1000 - 0.1; await send('touchStart', t, [x, y]); for (let i = 1; i <= 6; i++) await send('touchMove', t + i * 0.012, [x, y + ((to - y) * i) / 6]); await send('touchEnd', t + 0.08); await p.waitForTimeout(500); }; // a quick flick, however slow the machine
+    await p.setViewportSize({ width: 360, height: 560 }); await p.waitForTimeout(300); await p.evaluate("mandate.go('#tcd')"); await rest(p); await p.tap('#q'); await p.fill('#q', 'obi'); const b = await p.locator('#hits').boundingBox(); await swipe(b.x + 80, b.y + b.height - 20, b.y + 20); assert.equal(await hash(), '#tcd'); assert(await p.evaluate("document.querySelector('#hits').scrollTop") > 10, 'the list scrolls');
+    for (const i of [2, 5]) { await p.evaluate("mandate.go('#africa')"); await p.tap('#q'); await p.fill('#q', 'ma'); const li = p.locator('#hits li').nth(i), want = await li.locator('b').innerText(); await li.scrollIntoViewIfNeeded(); await li.tap(); await p.waitForTimeout(500); assert.notEqual(await hash(), '#africa', want); assert.equal(await p.evaluate('mandate.ui.lens'), 'years'); }
+    await p.setViewportSize({ width: 390, height: 800 }); await p.waitForTimeout(300); assert.equal(await at0(), 'half'); const g = await p.locator('#grip').boundingBox(); await swipe(195, g.y + 12, g.y - 110); assert.equal(await at0(), 'full'); await swipe(195, 74, 190); assert.equal(await at0(), 'half');
+    await p.evaluate("mandate.go('#africa')"); await rest(p); await swipe(195, (await p.locator('#grip').boundingBox()).y + 12, 660); await swipe(195, (await p.locator('#grip').boundingBox()).y + 12, 790); assert.equal(await at0(), 'peek'); await p.touchscreen.tap(...await at(p, 'africa', 'DZA')); await rest(p); assert.equal(await at0(), 'half');
+    await p.evaluate("mandate.go('#nga-states')"); await p.locator('.find').scrollIntoViewIfNeeded(); await p.tap('.find'); await p.waitForTimeout(500); assert.equal(await at0(), 'full'); await p.fill('.find', 'ek'); assert((await p.locator('#states .item:visible').first().boundingBox()).y < 330);
+    await p.setViewportSize({ width: 320, height: 640 }); await p.click('[data-lang=fr]'); assert.deepEqual(await p.evaluate(() => { const b = document.querySelector('#body'), out = []; for (const h of [...mandate.db.countries.map(c => '#' + c.iso3.toLowerCase()), ...mandate.db.states.map(s => '#ng-' + s.slug), '#nga', '#nga-history', '#nga-elections']) { mandate.go(h, { fly: false }); if (b.scrollWidth > b.clientWidth) out.push(h); } return out; }), []);
   },
   async pinch(p) { // two fingers open Nigeria, and spreading them back out climbs to Africa
     await p.evaluate('mandate.scene.setSpin(false)'); await rest(p); const cdp = await p.context().newCDPSession(p), [x, y] = await at(p, 'africa', 'NGA');
@@ -77,11 +87,58 @@ const tests = {
   async aim(p) { // zooming opens the state under the pointer, not its neighbour
     for (const c of ['LA', 'RI', 'OG', 'KE']) { await p.evaluate("mandate.go('#nga')"); await rest(p); await p.mouse.move(...await at(p, 'states', c)); await p.mouse.wheel(0, -1500); await p.waitForFunction("location.hash.startsWith('#ng-')", null, { timeout: 15000 }); assert.equal(await p.evaluate("mandate.db.slug[location.hash.slice(4)].code"), c); }
   },
-  async twice(p) { const q = await at(p, 'africa', 'NGA'); await p.mouse.dblclick(...q); await p.waitForTimeout(500); assert.equal(await p.evaluate('location.hash'), '#nga'); },
+  async twice(p) { // a double click opens a country and stops there
+    for (const c of ['NGA', 'ZAF']) { await p.evaluate("mandate.go('#africa')"); await p.mouse.dblclick(...await at(p, 'africa', c)); await p.waitForTimeout(500); await rest(p); assert.equal(await p.evaluate('location.hash'), '#' + c.toLowerCase()); assert(Math.abs(await p.evaluate('mandate.scene.view.dist - mandate.scene.framedDist')) < 0.01, c); }
+  },
+  async hands(p) { // the map under rough handling
+    const v = k => p.evaluate(k => mandate.scene.view[k], k);
+    await p.evaluate("mandate.go('#nga')"); await rest(p); await p.mouse.move(560, 420); for (let i = 0; i < 14; i++) { await p.mouse.wheel(0, 120); await p.waitForTimeout(60); } await rest(p); await p.waitForFunction("location.hash==='#africa'", null, { timeout: 8000 }); assert(Math.abs(await v('lon') - 10) < 20, 'zooming out keeps Africa in view, not ' + await v('lon'));
+    await p.evaluate("mandate.go('#africa')"); await rest(p); await p.mouse.move(...await at(p, 'africa', 'NGA')); for (let i = 0; i < 6; i++) await p.mouse.wheel(0, -240); await p.waitForTimeout(80); await p.mouse.down(); await p.mouse.move(350, 330, { steps: 3 }); await p.waitForTimeout(90); await p.mouse.up(); await p.waitForFunction("location.hash==='#nga'", null, { timeout: 8000 });
+    const d = await v('dist'); await p.evaluate("document.querySelector('canvas').focus()"); const taken = await p.evaluate(() => ['=', '-', 'ArrowLeft'].map((key, i) => !document.querySelector('canvas').dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true, ctrlKey: i < 2, altKey: i === 2 })))); assert.deepEqual(taken, [false, false, false], 'the browser keeps its own shortcuts'); await rest(p); assert.equal(await v('dist'), d);
+    await p.goto('about:blank'); await p.goto(`${p.base}#world`); await p.waitForFunction('window.mandate'); await rest(p); assert(Math.abs(await v('lon') - 17) < 1, 'the world opens on Africa');
+  },
+  async sahara(p) { // Western Sahara is one disputed territory, not a strip of it
+    const on = await p.evaluate(async () => { const { contains } = await import('./js/geo.js'), at = (x, y) => mandate.scene.f.africa.find(f => contains(f, x, y))?.id; return [at(-13.2, 27.15), at(-14.5, 23.7), at(-10.5, 26.2), at(-12.9, 27.93)]; }); assert.deepEqual(on, ['ESH', 'ESH', 'ESH', 'MAR']);
+  },
+  async covered(p) { // nothing you may want to tap starts out under the key, the buttons or the sheet
+    const hid = (layer, only) => p.evaluate(([layer, only]) => { const s = mandate.scene, boxes = [...document.querySelectorAll('#legend,#lenses .pill,#tools .card,#panel')].map(e => e.getBoundingClientRect()).filter(r => r.width); return s.f[layer].filter(f => !only || only.includes(f.id)).filter(f => { const a = s.where(layer, f), q = s.view.project(a.lon, a.lat, 0); return !q.visible || boxes.some(r => q.x > r.left && q.x < r.right && q.y > r.top && q.y < r.bottom); }).map(f => f.id); }, [layer, only]);
+    for (const [w, h] of [[390, 844], [360, 640], [844, 390], [1280, 720], [1100, 700]]) for (const flat of [false, true]) {
+      await p.setViewportSize({ width: w, height: h }); await p.click(`[data-view="${flat ? '2d' : '3d'}"]`); await p.waitForTimeout(150); await rest(p); const size = `${w}x${h} ${flat ? '2D' : '3D'}`;
+      await p.evaluate("mandate.go('#africa')"); await rest(p); assert.deepEqual(await hid('africa', ['ZAF', 'NAM', 'BWA', 'ZWE', 'MOZ', 'EGY', 'MAR', 'SEN', 'KEN', 'NGA', 'AGO']), [], size + ' Africa');
+      for (const c of ['senate', 'house']) { await p.evaluate(c => { mandate.ui.chamber = c; mandate.go('#nga-assembly'); }, c); await rest(p); assert.deepEqual(await hid(c), [], `${size} ${c}`); }
+    }
+  },
   async back(p) { // Back leaves, or returns to the last page; it is never trapped
     const base = p.url(); await p.goto('about:blank'); await p.goto(base); await p.waitForFunction('window.mandate'); const hash = () => p.evaluate('location.hash');
     await p.evaluate("mandate.go('#ken')"); await p.goBack(); await p.waitForTimeout(150); assert.equal(await h2(p), 'Who governs Africa');
     await p.goBack(); assert.equal(p.url(), 'about:blank'); await p.goto(base + '#ken'); await p.waitForFunction('window.mandate'); await p.evaluate("location.hash = '#nonsense'"); await p.waitForTimeout(150); assert.equal(await h2(p), 'Who governs Africa'); await p.goBack(); await p.waitForTimeout(150); assert.equal(await h2(p), 'Kenya'); assert.equal(await hash(), '#ken');
+  },
+  async place(p) { // coming back from a member finds the list as it was: chamber, party, words typed and scroll position
+    const leave = [() => p.goBack(), () => p.click('#body .back'), () => p.keyboard.press('Escape')];
+    for (const go of leave) {
+      await p.evaluate("mandate.go('#nga-states'); mandate.go('#nga-assembly')"); await p.click('#body [data-act=chamber][data-key=house]'); await p.click('#body .key[data-key=NDC]'); await p.fill('.find', 'e'); await p.evaluate("document.querySelector('#body').scrollTop = 900"); const y = await p.evaluate("document.querySelector('#body').scrollTop"), n = await p.locator('#members .item:visible').count(); assert(y > 300 && n > 1);
+      await p.evaluate("document.querySelector('#members .item:not([hidden])').click()"); await p.waitForFunction("location.hash.startsWith('#ng-')"); await go(); await p.waitForFunction("location.hash === '#nga-assembly'");
+      assert.deepEqual(await p.evaluate("[mandate.ui.chamber, mandate.ui.party, document.querySelector('.find').value, document.querySelector('#body').scrollTop]"), ['house', 'NDC', 'e', y]); assert.equal(await p.locator('#members .item:visible').count(), n); await p.click('#body .key[data-key=NDC]');
+    }
+  },
+  async finding(p) { // search and list filters forgive apostrophes, hyphens and accents, and say so when nothing matches
+    const top = async q => { await p.fill('#q', q); return p.locator('#hits li').first().innerText(); };
+    for (const [q, r] of [['nairobi', /Kenya/], ['abuja', /^Abuja/], ['peter obi', /2027 presidential candidate/], ['gowon', /1966/], ['lagos ouest', /Vacant/], ['cote d\'ivoire', /Côte/]]) assert.match(await top(q), r, q);
+    await p.fill('#q', 'amupitan'); await p.keyboard.press('Enter'); await p.waitForFunction(() => { const r = document.getElementById('seat-o11')?.getBoundingClientRect(); return r && r.top > 60 && r.bottom < innerHeight; }, null, { timeout: 8000 });
+    await p.evaluate("mandate.go('#africa')"); for (const [q, n] of [["cote d'ivoire", 1], ['guinea bissau', 1], ["n'guesso", 1], ['zzz', 0]]) { await p.fill('.find', q); assert.equal(await p.locator('#countries .item:visible').count(), n, q); assert.equal(await p.locator('.none').innerText(), n ? '' : 'No match.'); }
+    await p.evaluate("mandate.go('#nga-assembly')"); await p.fill('.find', 'lagos'); assert.match(await p.locator('#body').innerText(), /3 of 109/);
+  },
+  async dots(p) { // in the time-in-power chart, pointing at a dot names that dot
+    await p.evaluate("mandate.go('#ken')"); await p.locator('.strip').scrollIntoViewIfNeeded(); await p.waitForTimeout(400);
+    const wrong = await p.evaluate(async () => { const { stripAt } = await import('./js/charts.js'), s = document.querySelector('.strip'); return [...s.querySelectorAll('[data-iso]')].filter(c => { const r = c.getBoundingClientRect(); return stripAt(s, Math.round(r.x + r.width / 2), Math.round(r.y + r.height / 2))?.iso3 !== c.dataset.iso; }).length; }); assert.equal(wrong, 0); assert.equal(await p.locator('.strip [data-iso]').count(), 54);
+  },
+  async time(p) { // one length of time is never told two ways
+    const r = await p.evaluate(async () => { const { dur, yearsBetween, cut } = await import('./js/i18n.js'); return [dur('2026-12-08', '2027-02-06'), dur('2026-12-07', '2027-02-06'), dur('2026-12-06', '2027-02-06'), dur('2007-05-29', '2010-05-05'), ...[['2011-01-02', '2026-12-23'], ['2017-01-20', '2026-12-23'], ['2025-12-23', '2026-12-23'], ['2020-12-23', '2026-12-23']].map(([a, b]) => cut(yearsBetween(a, b)))]; });
+    assert.deepEqual(r, ['60 days', '61 days', '2 months', '2 years, 11 months', 15, 9.9, 1, 6]);
+  },
+  async broken(p, errors) { // a file that does not load is said out loud, with a way to try again
+    await p.route('**/data/africa.json', r => r.abort()); await p.goto('about:blank'); await p.goto(p.base); await p.waitForTimeout(600); assert.match(await p.locator('#body').innerText(), /could not be loaded[\s\S]*Try again/); assert.equal(await p.locator('#boot').count(), 0); errors.length = 0;
+    await p.unroute('**/data/africa.json'); await p.click('#body button'); await p.waitForFunction('window.mandate'); assert.equal(await h2(p), 'Who governs Africa');
   },
   async filters(p) { // the grouped key for small parties works, and filters do not leak between pages
     await p.evaluate("mandate.go('#nga-assembly')"); const key = p.locator('#legend [data-key=other]'), n = +(await key.locator('.n').innerText()); assert(n > 1); await key.click(); assert.equal(await p.locator('#members .item').count(), n); assert.equal(await p.locator('.hemi circle:not([opacity])').count(), n);
@@ -92,6 +149,7 @@ const tests = {
     const on = () => p.evaluate(() => { const e = document.activeElement; return e.dataset.key || e.dataset.go || e.dataset.lens || e.tagName; });
     await p.evaluate("mandate.go('#nga-assembly')"); await p.focus('#body .key[data-key=PDP]'); await p.keyboard.press('Enter'); assert.equal(await on(), 'PDP');
     await p.focus('.tabs [data-go="#nga-history"]'); await p.keyboard.press('Enter'); assert.equal(await on(), '#nga-history'); await p.focus('#body .back'); await p.keyboard.press('Enter'); assert.equal(await on(), 'H2');
+    await p.evaluate("mandate.go('#nga-states')"); await p.focus('#body .key[data-key=APC]'); await p.keyboard.press('Enter'); assert(await p.evaluate("document.activeElement.classList.contains('key')")); await p.evaluate("mandate.go('#africa')");
     await p.focus('#lenses [data-lens=system]'); await p.keyboard.press('Enter'); assert.equal(await on(), 'system');
   },
   async bottom(p) { // on a phone the last line of a page can be read with the sheet half open
@@ -101,11 +159,14 @@ const tests = {
     const base = p.url().split(/[?#]/)[0], see = async (d, h) => { await p.goto('about:blank'); await p.goto(`${base}?today=${d}${h}`); await p.waitForFunction('window.mandate'); return p.locator('#body').innerText(); };
     assert.match(await see('2027-01-15', '#nga'), /1\s+day until Nigeria votes/); assert.match(await see('2027-01-16', '#nga'), /today\s+Nigeria votes/); const after = await see('2027-01-17', '#nga'); assert.doesNotMatch(after, /until Nigeria votes/); assert.match(after, /may have changed/);
     const ken = await see('2027-08-11', '#ken'); assert.match(ken, /10 August 2027 date passed/); assert.match(ken, /may have changed/); assert.match(await see('2027-02-10', '#ng-kaduna'), /6 February 2027 date passed/);
-    const nov = (await see('2027-11-02', '#nga-elections')).split('Held'); assert.match(nov[0], /Imo governorship election/); assert.doesNotMatch(nov[1], /Imo governorship election/);
+    const nov = (await see('2027-11-02', '#nga-elections')).split('Past dates'); assert.match(nov[0], /Imo governorship election/); assert.doesNotMatch(nov[1], /Imo governorship election/);
   },
-  async nogl(p) { assert(await p.locator('.nogl').isVisible()); await p.evaluate("mandate.go('#ng-lagos')"); assert.equal(await h2(p), 'Lagos'); },
+  async nogl(p) { assert(await p.locator('.nogl').isVisible()); await p.click('[data-lang=fr]'); assert.match(await p.locator('.nogl').innerText(), /Ce navigateur/); assert.equal(await p.locator('[data-group=view]').isVisible(), false); await p.click('[data-lang=en]'); await p.evaluate("mandate.go('#ng-lagos')"); assert.equal(await h2(p), 'Lagos'); },
   async motion(p) { // the intro flight lands on Africa, then the globe keeps turning by itself until you touch it
-    await rest(p); assert(Math.abs(await p.evaluate('mandate.scene.view.lon') - 17) < 25); const a = await p.evaluate('mandate.scene.view.lon'); await p.evaluate('mandate.scene.idleAt = 0; mandate.scene.wake()'); await p.waitForTimeout(2500); assert(await p.evaluate('mandate.scene.view.lon') > a + 0.4, 'should be turning');
+    await rest(p); assert(Math.abs(await p.evaluate('mandate.scene.view.lon') - 17) < 25); const turns = async () => { const a = await p.evaluate('mandate.scene.idleAt = 0, mandate.scene.wake(), mandate.scene.view.lon'); await p.waitForFunction(a => mandate.scene.view.lon > a + 0.4, a, { timeout: 15000 }); };
+    await p.evaluate("document.querySelector('canvas').dispatchEvent(new PointerEvent('pointermove', { clientX: 300, clientY: 330, pointerType: 'mouse' }))"); await turns(); // a mouse that merely rests there
+    const [x, y] = await at(p, 'africa', 'TCD'); await p.mouse.move(x - 40, y); await p.mouse.move(x, y); await p.waitForTimeout(300); const still = await p.evaluate('mandate.scene.idleAt = 0, mandate.scene.wake(), mandate.scene.view.lon'); await p.waitForTimeout(900); assert.equal(await p.evaluate('mandate.scene.view.lon'), still, 'holds still while you read a card'); assert.equal(await p.locator('#tip.on').count(), 1);
+    const sea = await p.evaluate(() => { const v = mandate.scene.view, q = v.project(-12, -12, 0); return [q.x, q.y]; }); await p.mouse.move(...sea); assert.equal(await p.locator('#tip.on').count(), 0); await turns();
     await p.click('[data-act=spin]'); await p.waitForTimeout(400); const b = await p.evaluate('mandate.scene.view.lon'); await p.waitForTimeout(800); assert.equal(await p.evaluate('mandate.scene.view.lon'), b);
   },
   async calm(p) { await p.waitForTimeout(600); assert.equal(await p.evaluate('mandate.scene.spin'), false); const a = await p.evaluate('mandate.scene.view.lon'); await p.waitForTimeout(500); assert.equal(await p.evaluate('mandate.scene.view.lon'), a); },
@@ -115,11 +176,11 @@ const tests = {
 (async () => {
   await new Promise(r => server.listen(0, r)); const url = `http://localhost:${server.address().port}/index.html`, pick = process.argv.slice(2), names = Object.keys(tests).filter(n => !pick.length || pick.includes(n));
   const browser = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] }); let failed = 0;
-  const touch = n => ['phone', 'pinch', 'bottom'].includes(n), run = async n => {
-    const c = await browser.newContext({ viewport: touch(n) ? { width: 390, height: 800 } : { width: 1000, height: 640 }, isMobile: touch(n), hasTouch: touch(n), reducedMotion: n === 'motion' ? 'no-preference' : 'reduce', locale: 'en-GB' }), p = await c.newPage(), errors = [];
+  const touch = n => ['phone', 'pinch', 'bottom', 'fingers'].includes(n), run = async n => {
+    const c = await browser.newContext({ viewport: touch(n) ? { width: 390, height: 800 } : { width: 1000, height: 640 }, isMobile: touch(n), hasTouch: touch(n), reducedMotion: n === 'motion' ? 'no-preference' : 'reduce', locale: 'en-GB' }), p = await c.newPage(), errors = []; p.base = url;
     p.on('pageerror', e => errors.push(e.message)); p.on('console', m => { if (m.type() === 'error') errors.push(m.text()); }); p.on('requestfailed', r => errors.push('failed ' + r.url())); p.on('response', r => { if (r.status() >= 400) errors.push(r.status() + ' ' + r.url()); if (!r.url().startsWith('http://localhost')) errors.push('outside request ' + r.url()); });
     if (n === 'nogl') await p.addInitScript(() => { const g = HTMLCanvasElement.prototype.getContext; HTMLCanvasElement.prototype.getContext = function (k, ...a) { return k === 'webgl2' ? null : g.call(this, k, ...a); }; });
-    try { await p.goto(url + (n === 'later' ? '?today=2027-02-01' : '')); await p.waitForFunction('window.mandate', null, { timeout: 15000 }); await tests[n](p); assert.deepEqual(errors, []); console.log('ok   ' + n); } catch (e) { failed++; console.log('FAIL ' + n + '\n     ' + (e.actual || '') + ' ' + e.message.split('\n').slice(0, 6).join('\n     ')); }
+    try { await p.goto(url + (n === 'later' ? '?today=2027-02-01' : '')); await p.waitForFunction('window.mandate', null, { timeout: 15000 }); await tests[n](p, errors); assert.deepEqual(errors, []); console.log('ok   ' + n); } catch (e) { failed++; console.log('FAIL ' + n + '\n     ' + (e.actual || '') + ' ' + e.message.split('\n').slice(0, 6).join('\n     ')); }
     await c.close();
   };
   const queue = [...names]; await Promise.all([0, 1, 2].map(async () => { while (queue.length) await run(queue.shift()); }));

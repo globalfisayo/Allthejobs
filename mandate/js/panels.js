@@ -1,6 +1,6 @@
 // What the side panel says at each level: Africa, a country, Nigeria, a state.
-import { t, L, lang, num, pct, date, dur, rel, soft, today, days, span, yearsBetween } from './i18n.js';
-import { db, led, years, yearBin, SYSTEMS, system, upcoming, latest, median, tally, chamber, partyVar, partyName, inParty, passed, lastDay, nextNational, meaning, stale } from './data.js';
+import { t, L, lang, num, cut, pct, date, dur, rel, soft, today, days, span, yearsBetween } from './i18n.js';
+import { db, years, areaName, yearBin, SYSTEMS, system, upcoming, latest, median, tally, chamber, partyVar, partyName, inParty, passed, lastDay, nextNational, meaning, stale } from './data.js';
 import { esc, meter, bars, stack, key, strip, hemicycle } from './charts.js';
 
 const chev = '<svg class="i" viewBox="0 0 16 16" aria-hidden="true"><path d="m10 3.5-4.5 4.5 4.5 4.5"/></svg>';
@@ -17,8 +17,8 @@ const fact = (k, v, small) => (v ? `<div><dt>${k}</dt><dd>${v}${small ? `<small>
 const back = (go, x) => `<button class="back" data-go="${go}">${chev}${esc(t('back', { x }))}</button>`;
 const sources = (list, asOf) => (list?.length ? `<section><details><summary>${t('sources')} (${list.length})</summary><ul class="src">${list.map(s => { const u = typeof s === 'string' ? s : s.url; return `<li><a href="${esc(u)}" target="_blank" rel="noopener noreferrer">${esc((typeof s === 'string' ? '' : s.title) || u.replace(/^https?:\/\/(www\.)?/, '').slice(0, 70))}</a></li>`; }).join('')}</ul></details><p class="fine" style="margin-top:6px">${t('checked', { d: date(asOf || db.asOf) })}</p></section>` : '');
 const oldNote = (on, asOf) => (on ? `<div class="note">${t('stale', { d: date(asOf) })}</div>` : ''), staleNote = () => oldNote(stale(), db.fed.asOf);
-/** Round first, then pick singular or plural: French counts anything under 2 as singular. */
-const yrs = v => { const d = v < 10 ? 1 : 0, r = +v.toFixed(d); return t((lang === 'fr' ? r < 2 : r === 1) ? 'yr' : 'yrs', { n: num(r, d) }); };
+/** Cut to size first, then pick singular or plural: French counts anything under 2 as singular. */
+const yrs = v => { const r = cut(v); return t((lang === 'fr' ? r < 2 : r === 1) ? 'yr' : 'yrs', { n: num(r, 1) }); };
 const overdue = c => (passed(c) ? `${esc(soft(c.nextElection.date, c.nextElection.precision))} <span class="fine">${t('overdue')}</span>` : t('unknown'));
 export const nextText = c => { const e = c.nextElection, u = upcoming(c); return u ? soft(e.date, e.precision) : passed(c) ? `${soft(e.date, e.precision)}, ${t('overdue')}` : t('unknown'); };
 
@@ -68,12 +68,12 @@ export function country(id) {
   const le = c.lastElection, ne = c.nextElection, up = upcoming(c);
   const reign = hos.inPowerSince && hos.inPowerSince !== hos.since ? `<p>${t('inPower', { x: dur(hos.inPowerSince, today()) })} (${t('since', { d: date(hos.inPowerSince) })})</p>` : '';
   let mandate = '';
-  if (le && up && le.date < today()) { const a = le.date, b = latest(ne), share = days(a, today()) / Math.max(1, days(a, b)); mandate = section(t('mandate'), `${meter(share, 'gold')}<div class="ends"><span><b>${esc(date(a, 'short'))}</b><br>${t('lastVote')}</span><span><b>${esc(ne.precision === 'day' ? date(ne.date, 'short') : soft(ne.date, ne.precision))}</b><br>${t('nextVote')}</span></div>`, t('mandate_left', { x: dur(today(), b, true) })); }
+  if (le && up && le.date < today()) { const a = le.date, b = latest(ne), share = days(a, today()) / Math.max(1, days(a, b)); mandate = section(t('mandate'), `${meter(share, 'gold')}<div class="ends"><span><b>${esc(date(a, 'short'))}</b><br>${t('lastVote')}</span><span><b>${esc(ne.precision === 'day' ? date(ne.date, 'short') : soft(ne.date, ne.precision))}</b><br>${t('nextVote')}</span></div>`, t('mandate_left', { x: dur(today(), b) })); }
   const win = le?.winner ? (le.winnerPct != null ? t('won', { x: esc(le.winner), n: pct(le.winnerPct) }) : t('wonBy', { x: esc(le.winner) })) : '';
   return `${back('#africa', t('africa'))}<div class="hd">${flag(c.iso2)}<div><h2>${esc(L(c.name))}</h2><p class="fine">${t('capital')}${t('colon')}${esc(L(c.capital))}</p></div></div>${oldNote(passed(c), c.asOf || db.asOf)}
   <div class="chips"><span class="chip"><span class="sw${sys === 'military' ? ' hatch' : ''}" style="--c:var(--s-${sys})"></span>${esc(L(c.systemLabel))}</span></div><p class="lede">${esc(L(c.systemNote))}</p>
-  <section style="margin-top:16px">${person(hos, role(same ? 'both' : 'hos', hos.title), { main: true, power: !same && c.power === 'hos', extra: `<p style="margin:0">${esc(L(hos.how))}</p>${reign}` })}
-  ${same ? '' : person(hog, role('hog', hog.title), { power: c.power === 'hog', extra: hog.how ? `<p style="margin:0">${esc(L(hog.how))}</p>` : '' })}
+  <section style="margin-top:16px">${person(hos, role(same || c.presidentHeadsGovernment ? 'both' : 'hos', hos.title), { main: true, power: !same && c.power === 'hos', extra: `<p style="margin:0">${esc(L(hos.how))}</p>${reign}` })}
+  ${same ? '' : person(hog, c.presidentHeadsGovernment ? L(hog.title) : role('hog', hog.title), { power: c.power === 'hog', extra: hog.how ? `<p style="margin:0">${esc(L(hog.how))}</p>` : '' })}
   ${c.deputy ? person(c.deputy, `${t('deputy')} · ${L(c.deputy.title)}`, { small: true }) : `<p class="fine" style="margin-top:9px"><b>${t('deputy')}.</b> ${esc(L(c.deputyNote))}</p>`}
   ${(c.otherDeputies || []).filter(d => d?.name).map(d => person(d, L(d.title) || t('deputy'), { small: true })).join('')}</section>
   ${section(t('compare'), strip(id), yrs(y))}
@@ -106,7 +106,7 @@ function ngOverview() {
   ${person(V, t('vp'), { ng: true, extra: `<p style="margin:0">${gloss(V.bio)}</p>${V.note ? `<p>${gloss(V.note)}</p>` : ''}` })}</section>
   ${section(t('result'), bars(E.candidates.map(c => ({ label: c.name, sub: c.party, value: c.pct, text: pct(c.pct), color: partyVar(c.party) }))) + `<p class="fine" style="margin-top:9px">${gloss(E.note)}</p>`, `${date(E.date)} · ${t('turnout', { n: pct(E.turnoutPct) })}`)}
   ${section(t('gov_by_party'), stack(gov) + `<div class="keys">${gov.map(key).join('')}</div>`)}
-  ${section(t('officers'), `<div class="list">${[...f.officers].sort((a, b) => a.order - b.order).map(o => `<div class="item">${face(o, 1)}<span><b>${esc(o.name || t('vacant'))}</b><small>${esc(L(o.role))}${o.since ? `<br>${t('since', { d: date(o.since) })}` : ''}${o.note ? `<br>${gloss(o.note)}` : ''}</small></span>${o.party ? party(o.party) : ''}</div>`).join('')}</div>`)}
+  ${section(t('officers'), `<div class="list" role="list">${[...f.officers].sort((a, b) => a.order - b.order).map(o => `<div class="item" role="listitem" id="seat-o${o.order}">${face(o, 1)}<span><b>${esc(o.name || t('vacant'))}</b><small>${esc(L(o.role))}${o.since ? `<br>${t('since', { d: date(o.since) })}` : ''}${o.note ? `<br>${gloss(o.note)}` : ''}</small></span>${o.party ? party(o.party) : ''}</div>`).join('')}</div>`)}
   ${section(t('career'), `<div class="years">${P.career.map(c => `<div class="reign"><span class="num">${c.from}${c.to === c.from ? '' : '–' + (c.to || '')}</span><span>${gloss(c.role)}</span></div>`).join('')}</div>`, esc(P.name))}
   ${section(t('rules'), `<dl class="facts">${[['president', 'president'], ['governor', 'governor'], ['senate', 'senate'], ['houseShort', 'house']].map(([k, r]) => fact(t(k), `<span style="font-weight:400">${gloss(f.rules[r])}</span>`)).join('')}</dl>`)}
   ${sources([...(f.sources || []), ...(db.country.NGA?.sources || [])].filter((s, i, a) => a.findIndex(x => x.url === s.url) === i), f.asOf)}`;
@@ -125,14 +125,16 @@ export const unsure = s => s.status !== 'vacant' && s.party && s.confidence === 
 function ngAssembly(ui) {
   const k = ui.chamber, list = chamber(k), vac = list.filter(s => s.status === 'vacant');
   const parts = tally(list, seatKey).map(p => ({ key: p.party, label: p.party === 'vacant' ? t('vacant') : `${p.party} · ${partyName(p.party)}`, n: p.n, color: partyVar(p.party), act: 'party', on: ui.party === p.party, off: !inParty(p.party, ui.party), empty: p.party === 'vacant', round: true })).sort((a, b) => (a.key === 'vacant') - (b.key === 'vacant') || b.n - a.n);
-  const shown = list.filter(s => inParty(seatKey(s), ui.party)), cal = db.fed.assembly || {}, pub = db.fed.composition?.[k];
+  const shown = list.filter(s => inParty(seatKey(s), ui.party)), pub = db.fed.composition?.[k];
   return `<section style="margin-top:14px"><header><div class="seg" role="group" aria-label="${t('g_chamber')}"><button data-act="chamber" data-key="senate" aria-pressed="${k === 'senate'}">${t('senate')} · 109</button><button data-act="chamber" data-key="house" aria-pressed="${k === 'house'}">${t('houseShort')} · 360</button></div></header>
   <p class="fine">${t(k === 'senate' ? 'senateLede' : 'houseLede')} ${t('tapSeat')}</p>${hemicycle(list, list.length, ui.party)}<div class="keys">${parts.map(key).join('')}</div>
-  <p class="fine" style="margin-top:8px">${t('term_assembly', { a: date(cal.from || '2023-06-13'), b: date(cal.to || '2027-06-13') })} ${t('partyNote')}</p>
+  <p class="fine" style="margin-top:8px">${sitting()}</p>
   ${pub ? `<details style="margin-top:8px"><summary>${t('published', { d: date(pub.asOf) })}</summary><p class="fine">${Object.entries(pub.parties).map(([p, n]) => `${esc(p)} ${n}`).join(' · ')}. ${gloss(pub.basis)} ${t('ourCount')}</p></details>` : ''}</section>
   ${section(t('vacants'), vac.length ? `<div class="list">${vac.map(s => seatRow(s, true)).join('')}</div>` : `<p class="fine">${t('noVacant')}</p>`, vac.length ? num(vac.length) : '')}
   ${section(t('everyMember'), `<input class="find" data-filter="members" aria-label="${t('filter')}" placeholder="${t('filter')}"><div id="members">${db.states.map(st => { const m = shown.filter(s => s.st === st.code); return m.length ? `<section data-group style="margin-top:16px"><header><h3>${esc(L(st.name))}</h3><span class="fine">${m.length}</span></header><div class="list">${m.map(s => seatRow(s, true)).join('')}</div></section>` : ''; }).join('')}</div>`, t('reads', { n: shown.length, m: list.length }))}`;
 }
+/** How long members serve, when their seats are next voted on, and how sure the parties are. */
+const sitting = () => { const a = db.fed.assembly || {}, v = nextNational(); return [t('term_assembly', { a: date(a.from || '2023-06-13'), b: date(a.to || '2027-06-13') }), v && t('nextSeats', { d: date(v.date) }), t('partyNote')].filter(Boolean).join(' '); };
 const HOW = { byelection: 'by_byelection', court: 'by_court', rerun: 'by_rerun' };
 export function seatText(s) {
   if (s.status === 'vacant') return [s.vacancy?.since && t('vacantSince', { d: date(s.vacancy.since) }), gloss(s.vacancy?.reason)].filter(Boolean).join('. ');
@@ -141,15 +143,15 @@ export function seatText(s) {
 }
 export function seatRow(s, link) {
   const T = link ? 'button' : 'div', st = db.state[s.st], hv = `${s.chamber}:${db.seatShape[s.id] || s.id}`;
-  return `<${T} class="item" id="seat-${s.id}"${link ? ` data-go="#ng-${st.slug}/${s.id}"` : ''} data-hover="${hv}" data-find="${esc([s.name, s.area, s.party, L(st.name)].join(' '))}">${s.status === 'vacant' ? '<span class="vac"></span>' : face({ name: s.name, wiki: s.wiki }, 1)}<span><b>${esc(s.name || t('vacant'))}</b><small>${esc(s.area)}${seatText(s) ? `<br>${seatText(s)}` : ''}${!link && s.note ? `<br>${gloss(s.note)}` : ''}</small></span>${s.status === 'vacant' ? '' : party(s.party, unsure(s) ? ' ~' : '')}</${T}>`;
+  return `<${T} class="item"${link ? ` data-go="#ng-${st.slug}/${s.id}"` : ` role="listitem" id="seat-${s.id}"`} data-hover="${hv}" data-find="${esc([s.name, s.area, areaName(s), s.party, L(st.name)].join(' '))}">${s.status === 'vacant' ? '<span class="vac"></span>' : face({ name: s.name, wiki: s.wiki }, 1)}<span><b>${esc(s.name || t('vacant'))}</b><small>${esc(areaName(s))}${seatText(s) ? `<br>${seatText(s)}` : ''}${!link && s.note ? `<br>${gloss(s.note)}` : ''}</small></span>${s.status === 'vacant' ? '' : party(s.party, unsure(s) ? ' ~' : '')}</${T}>`;
 }
 
 function ngElections() {
   const f = db.fed, now = today(), cal = [...f.calendar].sort((a, b) => a.date.localeCompare(b.date)), ahead = cal.filter(e => lastDay(e) >= now), done = cal.filter(e => lastDay(e) < now).reverse(), main = f.ballot2027.filter(b => b.main !== false), rest = f.ballot2027.filter(b => b.main === false);
   const row = (e, next) => when({ date: e.date, precision: e.precision || (e.approx ? 'month' : 'day') }, L(e.event), e.result?.note ? gloss(e.result.note) : e.note ? gloss(e.note) : '', { next, go: e.state && db.state[e.state] ? '#ng-' + db.state[e.state].slug : null, hover: e.state ? 'states:' + e.state : null });
-  const who = b => `<div class="item">${face(b, 1)}<span><b>${esc(b.name)}</b><small>${b.runningMate ? t('with_x', { x: esc(b.runningMate) }) : ''}${b.note ? `<br>${gloss(b.note)}` : ''}</small></span>${party(b.party)}</div>`;
+  const who = b => `<div class="item" role="listitem">${face(b, 1)}<span><b>${esc(b.name)}</b><small>${b.runningMate ? t('with_x', { x: esc(b.runningMate) }) : ''}${b.note ? `<br>${gloss(b.note)}` : ''}</small></span>${party(b.party)}</div>`;
   return `${staleNote()}${section(t('ahead'), ahead.map((e, i) => row(e, !i)).join(''))}
-  ${section(t('ballot'), `<div class="list">${main.map(who).join('')}</div>${rest.length ? `<details style="margin-top:8px"><summary>${t('more')} (${rest.length})</summary><div class="list">${rest.map(who).join('')}</div></details>` : ''}`)}
+  ${section(t('ballot'), `<div class="list" role="list">${main.map(who).join('')}</div>${rest.length ? `<details style="margin-top:8px"><summary>${t('more')} (${rest.length})</summary><div class="list" role="list">${rest.map(who).join('')}</div></details>` : ''}`)}
   ${section(t('done'), done.map(e => row(e)).join(''))}`;
 }
 
@@ -159,24 +161,24 @@ function ngHistory() {
   for (const p of l) if (!/prime minister/i.test(p.title.en)) kinds[RULE[p.kind] || 'k_other'] += yearsBetween(p.from, p.to || now);
   const col = { k_elected: 'var(--s-parliament)', k_military: 'var(--s-military)', k_other: 'var(--s-semi)' };
   return `${section(t('split'), bars(Object.entries(kinds).map(([k, v]) => ({ label: t(k), value: v, text: t('yrs', { n: num(v, 1) }), color: col[k] }))))}
-  ${section(t('history'), `<div class="years">${[...l].reverse().map(p => `<div class="reign"><span class="num">${p.from.slice(0, 4)}${p.to?.slice(0, 4) === p.from.slice(0, 4) ? '' : '–' + (p.to ? p.to.slice(0, 4) : '')}</span><span><b>${esc(p.name)}</b> <span class="sw round" style="--c:${col[RULE[p.kind] || 'k_other']};display:inline-block"></span><small>${esc(L(p.title))}${p.party ? `, ${esc(p.party)}` : ''} · ${dur(p.from, p.to || now, true)}${p.left ? `<br>${gloss(p.left)}` : ''}</small></span></div>`).join('')}</div>`)}`;
+  ${section(t('history'), `<div class="years">${[...l].reverse().map(p => `<div class="reign"><span class="num">${p.from.slice(0, 4)}${p.to?.slice(0, 4) === p.from.slice(0, 4) ? '' : '–' + (p.to ? p.to.slice(0, 4) : '')}</span><span><b>${esc(p.name)}</b> <span class="sw round" style="--c:${col[RULE[p.kind] || 'k_other']};display:inline-block"></span><small>${esc(L(p.title))}${p.party ? `, ${gloss(p.party)}` : ''} · ${dur(p.from, p.to || now)}${p.left ? `<br>${gloss(p.left)}` : ''}</small></span></div>`).join('')}</div>`)}`;
 }
 
 // ---- a state
 export function state(code, ui) {
   const s = db.state[code], fct = code === 'FC', g = s.governor, sen = chamber('senate', code), rep = chamber('house', code), le = s.lastElection, ne = s.nextElection;
-  const extra = !fct && s.termEnds && g.since ? (() => { const from = new Date(Date.UTC(+s.termEnds.slice(0, 4) - 4, +s.termEnds.slice(5, 7) - 1, +s.termEnds.slice(8, 10))).toISOString().slice(0, 10); return `${meter(days(from, today()) / days(from, s.termEnds))}<div class="ends"><span><b>${date(from, 'short')}</b><br>${g.term ? t(g.term === 2 ? 'secondTerm' : 'firstTerm') : ''}</span><span><b>${date(s.termEnds, 'short')}</b><br>${s.termEnds > today() ? t('mandate_left', { x: dur(today(), s.termEnds, true) }) : t('termEnds')}</span></div>`; })() : '';
+  const extra = !fct && s.termEnds && g.since ? (() => { const from = new Date(Date.UTC(+s.termEnds.slice(0, 4) - 4, +s.termEnds.slice(5, 7) - 1, +s.termEnds.slice(8, 10))).toISOString().slice(0, 10); return `${meter(days(from, today()) / days(from, s.termEnds))}<div class="ends"><span><b>${date(from, 'short')}</b><br>${g.term ? t(g.term === 2 ? 'secondTerm' : 'firstTerm') : ''}</span><span><b>${date(s.termEnds, 'short')}</b><br>${s.termEnds > today() ? t('mandate_left', { x: dur(today(), s.termEnds) }) : t('termEnds')}</span></div>`; })() : '';
   const seg = (k, list) => `<button data-act="chamber" data-key="${k}" aria-pressed="${ui.chamber === k}">${t(k === 'senate' ? 'senators' : 'representatives')} · ${list.length}</button>`;
-  return `${back('#nga-states', t('nigeria'))}<div class="eyebrow">${t('zone_' + s.zone)}</div><h2>${esc(L(s.name))}</h2><p class="fine">${fct ? '' : `${t('capital')}${t('colon')}${esc(L(s.capital))}`}</p>${staleNote()}
+  return `${back(ui.tab || '#nga-states', t('nigeria'))}<div class="eyebrow">${t('zone_' + s.zone)}</div><h2>${esc(L(s.name))}</h2><p class="fine">${fct ? '' : `${t('capital')}${t('colon')}${esc(L(s.capital))}`}</p>${staleNote()}
   <section style="margin-top:14px">${person(g, fct ? L(g.title) || t('minister') : t('governor'), { main: true, ng: true, extra: extra + (g.partyElected && g.partyElected !== g.party ? `<p>${t('elected_as', { p: esc(g.partyElected) })}</p>` : '') + (g.note ? `<p>${gloss(g.note)}</p>` : '') })}
   ${s.deputy?.name ? person(s.deputy, fct ? L(s.deputy.title) || t('dminister') : t('dgov'), { small: true, ng: true, extra: s.deputy.note ? `<p style="margin:0">${gloss(s.deputy.note)}</p>` : '' }) : ''}</section>
   <section><dl class="facts">
-    ${fct ? fact(t('governor'), t('noVote')) : `${fact(t('lastVote'), le ? date(le.date) : '', le ? [le.winnerPct != null && t('winShare', { n: pct(le.winnerPct) }), gloss(le.note)].filter(Boolean).join(' · ') : '')}
-    ${fact(t('nextVote'), upcoming(s) ? `${esc(soft(ne.date, ne.precision))} <span class="fine">${ne.precision && ne.precision !== 'day' ? '' : rel(ne.date)}</span>` : overdue(s), [ne?.offCycle && t('offcycle'), gloss(ne?.note)].filter(Boolean).join('. '))}`}
+    ${fct ? fact(t('governor'), t('noVote')) : `${fact(t('lastGov'), le ? date(le.date) : '', le ? [le.winnerPct != null && t('winShare', { n: pct(le.winnerPct) }), gloss(le.note)].filter(Boolean).join(' · ') : '')}
+    ${fact(t('nextGov'), upcoming(s) ? `${esc(soft(ne.date, ne.precision))} <span class="fine">${ne.precision && ne.precision !== 'day' ? '' : rel(ne.date)}</span>` : overdue(s), [ne?.offCycle && t('offcycle'), gloss(ne?.note)].filter(Boolean).join('. '))}`}
     ${s.assembly ? fact(t('assembly'), t('seats_n', { n: s.assembly.seats }), s.assembly.speaker ? `${t('speaker', { x: esc(s.assembly.speaker) })}${s.assembly.speakerParty ? ` (${esc(s.assembly.speakerParty)})` : ''}` : '') : ''}
   </dl></section>
   <section><header><h3>${t('natAssembly')}</h3></header><div class="seg" role="group" aria-label="${t('g_chamber')}">${seg('senate', sen)}${seg('house', rep)}</div>
-  <div class="list" style="margin-top:8px">${(ui.chamber === 'senate' ? sen : rep).map(x => seatRow(x)).join('')}</div>
-  <p class="fine" style="margin-top:8px">${t('term_assembly', { a: date('2023-06-13'), b: date('2027-06-13') })} ${t('partyNote')}</p></section>
-  ${s.note ? `<div class="note plain">${gloss(s.note)}</div>` : ''}${sources([...new Set([...(s.sources || []), ...sen.flatMap(x => x.sources || []), ...rep.flatMap(x => x.sources || [])].map(x => (typeof x === 'string' ? x : x.url)))].slice(0, 14))}`;
+  <div class="list" role="list" style="margin-top:8px">${(ui.chamber === 'senate' ? sen : rep).map(x => seatRow(x)).join('')}</div>
+  <p class="fine" style="margin-top:8px">${sitting()}</p></section>
+  ${s.note ? `<div class="note plain">${gloss(s.note)}</div>` : ''}${sources([...new Set([...(s.sources || []), ...sen.flatMap(x => x.sources || []), ...rep.flatMap(x => x.sources || [])].map(x => (typeof x === 'string' ? x : x.url)))], db.fed.asOf)}`;
 }

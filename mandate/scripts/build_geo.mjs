@@ -14,9 +14,11 @@ const out = new URL('../data/geo/', import.meta.url).pathname;
 fs.mkdirSync(out, { recursive: true });
 const read = f => JSON.parse(fs.readFileSync(path.join(src, f)));
 /** Work out here where each name sits best inside its shape, so that phones do not have to. */
+const HOME = { SYC: 55.45 }; // longitude of the main island where it is not the largest: Mahé, not Aldabra
+const home = f => (HOME[f.id] ? { ...f, polys: f.polys.filter(p => Math.abs(p[0][0][0] - HOME[f.id]) < 1) } : f);
 const labels = text => {
   const topo = JSON.parse(text);
-  for (const [name, o] of Object.entries(topo.objects)) { const at = Object.fromEntries(decode(topo, name).map(f => [f.id, anchor(f)])); for (const g of o.geometries) { const a = at[g.properties.id]; if (a) g.properties.at = [a.lon, a.lat, a.room, a.half].map(x => +x.toFixed(4)); } }
+  for (const [name, o] of Object.entries(topo.objects)) { const at = Object.fromEntries(decode(topo, name).map(f => [f.id, anchor(home(f))])); for (const g of o.geometries) { const a = at[g.properties.id]; if (a) g.properties.at = [a.lon, a.lat, a.room, a.half].map(x => +x.toFixed(4)); } }
   return JSON.stringify(topo);
 };
 const save = (f, s) => { fs.writeFileSync(out + f, s); console.log(f, (s.length / 1024).toFixed(0) + ' KB'); };
@@ -30,6 +32,11 @@ const africa = { type: 'FeatureCollection', features: read('ne10.json').features
   const id = ISO[f.properties.ADM0_A3] || f.properties.ADM0_A3;
   return { type: 'Feature', properties: { id }, geometry: f.geometry };
 }) };
+// Natural Earth follows the line of control in Western Sahara. Here the whole territory is one shape, up to its northern border
+// at 27°40′ N, and the app marks it as disputed.
+const moroccan = JSON.stringify({ type: 'FeatureCollection', features: africa.features.filter(f => f.properties.id === 'MAR') });
+const part = async box => JSON.parse((await ms.applyCommands(`-i mar.json -clip bbox=${box} -o part.json format=geojson`, { 'mar.json': moroccan }))['part.json']).features;
+africa.features = [...africa.features.filter(f => f.properties.id !== 'MAR'), ...await part('-20,27.6667,0,40'), ...(await part('-20,20,0,27.6667')).map(f => ({ ...f, properties: { id: 'ESH' } }))];
 const world = { type: 'FeatureCollection', features: read('ne50.json').features.filter(f => !isAfrica(f.properties)).map(f => ({
   type: 'Feature', properties: { id: f.properties.ADM0_A3, en: f.properties.NAME_EN, fr: f.properties.NAME_FR }, geometry: f.geometry })) };
 

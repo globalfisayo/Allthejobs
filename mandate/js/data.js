@@ -1,5 +1,5 @@
 // Loads the encyclopedia and answers questions about it. No drawing here.
-import { L, t, today, yearsBetween, days } from './i18n.js';
+import { L, lang, t, today, yearsBetween, days } from './i18n.js';
 
 const get = async p => { const r = await fetch(p); if (!r.ok) throw new Error(`${p}: ${r.status}`); return r.json(); };
 export const db = {};
@@ -15,6 +15,10 @@ export async function load() {
   for (const s of db.seats) if (s.chamber === 'senate') db.seatShape[s.id] = s.id;
   return { africa: ga, world: gw, nigeria: gn };
 }
+
+const COMPASS = { North: 'Nord', South: 'Sud', East: 'Est', West: 'Ouest' };
+/** A senatorial district in the reader's language: "Rivers South East" is "Rivers Sud-Est" in French. Constituencies keep the names of their local government areas. */
+export const areaName = (s, l = lang) => (l === 'fr' && s.chamber === 'senate' ? s.area.replace(/ (North|South)(?:[ -](East|West))?$| (East|West)$/, (_, a, b, c) => ' ' + (c ? COMPASS[c] : COMPASS[a] + (b ? '-' + COMPASS[b] : ''))) : s.area);
 
 export const led = c => c.headOfState.inPowerSince || c.headOfState.since;
 export const years = c => yearsBetween(led(c));
@@ -38,7 +42,7 @@ export const partyVar = p => `var(--p-${partyKey(p)})`;
 export const partyName = p => L(db.fed.parties.find(x => x.abbr === p)?.name) || p || t('noParty');
 const OFFICE = { INEC: { en: 'Independent National Electoral Commission', fr: 'Commission électorale nationale indépendante' }, FCT: { en: 'Federal Capital Territory, around Abuja', fr: 'Territoire de la capitale fédérale, autour d’Abuja' }, ECOWAS: { en: 'Economic Community of West African States', fr: 'Communauté économique des États de l’Afrique de l’Ouest' }, CEDEAO: { en: 'Economic Community of West African States', fr: 'Communauté économique des États de l’Afrique de l’Ouest' } };
 /** What initials stand for, or '' when they are not ones a Nigerian page uses. */
-export const meaning = a => (OFFICE[a] ? L(OFFICE[a]) : a !== 'Accord' && L(db.fed.parties.find(p => p.abbr === a)?.name)) || '';
+export const meaning = a => (OFFICE[a] ? L(OFFICE[a]) : a !== 'Accord' && L([...db.fed.parties, ...db.fed.historicParties].find(p => p.abbr === a)?.name)) || '';
 /** [{ party, n, ids }] biggest first. */
 export function tally(list, key = s => s.party) {
   const m = new Map(); for (const s of list) { const p = key(s); if (!p) continue; if (!m.has(p)) m.set(p, []); m.get(p).push(s.id || s.code); }
@@ -57,12 +61,13 @@ export const stale = () => db.fed.calendar.some(e => e.status === 'scheduled' &&
 export const SHORT = { COD: ['DR Congo', 'RD Congo'], CAF: ['CAR', 'RCA'], COG: ['Congo', 'Congo'], GNQ: ['Eq. Guinea', 'Guinée éq.'], SSD: ['S. Sudan', 'Soudan du S.'], ESH: ['W. Sahara', 'Sahara occ.'], CIV: ['Ivory Coast', 'Côte d’Iv.'], ZAF: ['S. Africa', 'Afr. du Sud'], BFA: ['Burkina', 'Burkina'] };
 const ALIAS = { COD: ['DRC', 'RDC', 'Congo-Kinshasa', 'Zaire'], COG: ['Congo-Brazzaville'], SWZ: ['Swaziland'], CPV: ['Cape Verde', 'Cap-Vert'], CIV: ['Côte d’Ivoire'], ZAF: ['RSA'] };
 
-const strip = s => s.normalize('NFD').replace(/[\u0300-\u036f’'`.-]/g, m => (m === '-' ? ' ' : '')).toLowerCase();
+/** For matching what people type: no accents, apostrophes or hyphens. */
+export const strip = s => s.normalize('NFD').replace(/[\u0300-\u036f’'`.-]/g, m => (m === '-' ? ' ' : '')).toLowerCase();
 export function buildIndex() {
   const out = [], add = (go, title, sub, words, rank, icon) => out.push({ go, title, sub, rank, icon, names: rank ? [] : [title, ...words].filter(Boolean).map(strip), key: strip([title, ...words].filter(Boolean).join(' | ')) });
   for (const c of db.countries) {
     const id = '#' + c.iso3.toLowerCase(), n = L(c.name);
-    add(id, n, c.headOfState.name, [c.name.en, c.name.fr, c.iso3, ...(SHORT[c.iso3] || []), ...(ALIAS[c.iso3] || [])], 0, c.iso2);
+    add(id, n, c.headOfState.name, [c.name.en, c.name.fr, ...(c.iso3 === 'NGA' ? [] : [c.capital?.en, c.capital?.fr]), c.iso3, ...(SHORT[c.iso3] || []), ...(ALIAS[c.iso3] || [])], 0, c.iso2);
     for (const [p, r] of [[c.headOfState, 'hos'], [c.headOfGovernment?.sameAsHeadOfState ? null : c.headOfGovernment, 'hog'], [c.deputy, 'deputy']]) if (p?.name) add(id, p.name, `${L(p.title) || t(r)}, ${n}`, [], 1, c.iso2);
   }
   add('#esh', t('esh_name'), t('disputed'), ['Western Sahara', 'Sahara occidental', 'ESH', ...SHORT.ESH], 0, '');
@@ -71,9 +76,11 @@ export function buildIndex() {
     add(id, n, `${s.code === 'FC' ? t('minister') : t('governor')}${t('colon')}${s.governor.name}`, [s.name.en, s.name.fr, L(s.capital), s.code === 'FC' ? 'FCT' : ''], 0, 'state');
     add(id, s.governor.name, `${s.code === 'FC' ? t('minister') : t('governor')}, ${n}`, [], 1, 'state'); if (s.deputy?.name) add(id, s.deputy.name, `${s.code === 'FC' ? t('dminister') : t('dgov')}, ${n}`, [], 2, 'state');
   }
-  for (const s of db.seats) add(`#ng-${db.state[s.st].slug}/${s.id}`, s.name || t('vacant'), `${s.chamber === 'senate' ? t('senate') : t('houseShort')}${t('colon')}${s.area}, ${L(db.state[s.st].name)}`, [s.area], 3, s.chamber);
+  for (const s of db.seats) add(`#ng-${db.state[s.st].slug}/${s.id}`, s.name || t('vacant'), `${s.chamber === 'senate' ? t('senate') : t('houseShort')}${t('colon')}${areaName(s)}, ${L(db.state[s.st].name)}`, [s.area, areaName(s, 'fr')], 3, s.chamber);
   if (db.fed.vicePresident) add('#nga', db.fed.vicePresident.name, `${t('vp')}, Nigeria`, [], 1, 'NG');
-  for (const o of db.fed.officers || []) if (o.name) add('#nga', o.name, `${L(o.role)}, Nigeria`, [], 2, 'NG');
+  for (const o of db.fed.officers) if (o.name) add('#nga/o' + o.order, o.name, `${L(o.role)}, Nigeria`, [], 2, 'NG');
+  for (const b of db.fed.ballot2027) for (const [n, k] of [[b.name, 'cand'], [b.runningMate, 'mate']]) if (n) add('#nga-elections', n, t(k, { p: b.party }), [], 2, 'NG');
+  for (const p of db.fed.pastLeaders) add('#nga-history', p.name, `${L(p.title)}, ${p.from.slice(0, 4)}–${p.to?.slice(0, 4) || ''}`, [], 2, 'NG');
   db.index = out;
 }
 export function search(q, n = 8) {
