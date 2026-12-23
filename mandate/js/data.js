@@ -37,7 +37,7 @@ export const termEnd = c => {
 export const passed = c => { const d = latest(c.nextElection); return !!d && d < today(); };
 /** Does the next vote decide who leads? In Eswatini it only renews a chamber under the king. */
 export const leaderVote = c => { const e = upcoming(c); return e && e.choosesLeader !== false ? e : null; };
-export const electionBin = c => { const e = leaderVote(c); if (!e) return -1; const n = days(today(), e.date); return n <= 183 ? 0 : n <= 366 ? 1 : n <= 1096 ? 2 : 3; };
+export const electionBin = c => { const e = leaderVote(c); if (!e) return -1; const n = days(today(), termEnd(c)); return n <= 183 ? 0 : n <= 366 ? 1 : n <= 1096 ? 2 : 3; };
 export const median = a => { const s = [...a].sort((x, y) => x - y), m = s.length >> 1; return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2; };
 
 // ---- parties

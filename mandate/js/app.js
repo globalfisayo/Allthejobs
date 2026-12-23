@@ -1,6 +1,6 @@
 // Wires the map, the panel, the address bar and the controls together.
 import { t, L, lang, setLang, dur, today } from './i18n.js';
-import { db, load, years, yearBin, SYSTEMS, system, electionBin, BIG, partyKey, inParty, SHORT, areaName, tally, chamber, strip, buildIndex, search } from './data.js';
+import { db, load, years, yearBin, SYSTEMS, system, electionBin, passed, BIG, partyKey, inParty, SHORT, areaName, tally, chamber, strip, buildIndex, search } from './data.js';
 import * as P from './panels.js';
 import { esc, key, seatAt, stripAt } from './charts.js';
 import { Scene } from './scene.js';
@@ -31,7 +31,7 @@ const go = (h, o) => keepFocus(() => show(h, o));
 const here = () => (route.level === 'country' ? 'africa:' + route.id : route.level === 'nigeria' ? 'africa:NGA' : route.level === 'state' ? 'states:' + route.id : route.level);
 const seen = {}; // how each page was left, so that going back finds it that way
 const links = () => [...body.querySelectorAll('[data-go]')];
-const leave = () => { if (!route.base) return; const at = links(), i = at.indexOf(document.activeElement); seen[route.base] = { y: body.scrollTop, typed: typed(), gov: ui.gov, party: ui.party, chamber: ui.chamber, row: i < 0 ? null : [i, at[i].dataset.go] }; };
+const leave = () => { if (!route.base) return; const at = links(), i = at.indexOf(document.activeElement); seen[route.base] = { y: body.scrollTop, typed: typed(), gov: ui.gov, party: ui.party, chamber: ui.chamber, bin: ui.bin, row: i < 0 ? null : [i, at[i].dataset.go] }; };
 /** Put the keyboard back on the row that was opened, not at the top of the page. */
 const refocus = ([i, go]) => { const at = links(); (at[i]?.dataset.go === go ? at[i] : at.find(e => e.dataset.go === go))?.focus({ preventScroll: true }); };
 /** write: put the page in the address bar. Off when the address is where we came from, or Back would be trapped. back: return to the page as it was left. */
@@ -40,10 +40,10 @@ function show(h, { fly = true, write = true, back, ms, keep } = {}) {
   if (votes(was) !== votes(route)) ui.bin = null; // that legend has its own scale
   if (route.seat) ui.chamber = db.seat[route.seat]?.chamber || ui.chamber;
   if (route.level !== 'nigeria') { ui.gov = null; ui.party = null; } else { ui.tab = '#' + route.base; if (route.tab !== was.tab) { ui.gov = null; ui.party = null; } }
-  if (old) { ui.gov = old.gov; ui.party = old.party; if (route.level === 'nigeria') ui.chamber = old.chamber; }
+  if (old) { ui.gov = old.gov; ui.party = old.party; if (route.level === 'nigeria' || (route.level === 'state' && !route.seat)) ui.chamber = old.chamber; if (votes(route)) ui.bin = old.bin; }
   if (write && location.hash !== '#' + route.base) location.hash = '#' + route.base;
   const same = was.level === route.level && was.id === route.id;
-  render(keep || (same && was.tab === route.tab)); if (old) { retype(old.typed); if (old.row) refocus(old.row); body.scrollTop = old.y; }
+  render(keep || (same && was.tab === route.tab)); if (old) { retype(old.typed); if (old.row) refocus(old.row); body.scrollTop = old.y; const at = document.activeElement; if (old.row && body.contains(at)) at.scrollIntoView({ block: 'nearest' }); }
   chrome(); inset(); mapLevel(); hideTip();
   if (scene && fly && (!(same && route.level === 'nigeria') || scene.own)) { scene.frame(here(), ms ?? 1300); spinButton(); } // tabs of one country share a view, unless the key now needs more room
   if (route.seat) flash(route.seat);
@@ -101,14 +101,17 @@ function legend() {
   const ramp = (n, pre, val, prefix) => `<div class="ramp">${Array.from({ length: n }, (_, i) => `<button data-act="bin" data-key="${i}" class="${ui.bin != null && ui.bin !== i ? 'off' : ''}" aria-pressed="${ui.bin === i}"><i style="background:var(--${pre}${i})"></i>${t(prefix + i)}</button>`).join('')}</div>`;
   const plain = (label, wide) => key({ label, color: 'var(--none)', hatch: wide, act: 'none', wide }), abuja = plain(t('leg_fct')), sahara = plain(t('disputed'), true);
   if (inNg) {
-    if (route.level === 'nigeria' && route.tab === 'elections') h = head(t('leg_gov')) + ramp(4, 'e', null, 'e') + `<div class="keys">${abuja}</div>`;
+    if (route.level === 'nigeria' && route.tab === 'elections') {
+      const late = db.states.filter(passed).length;
+      h = head(t('leg_gov')) + ramp(4, 'e', null, 'e') + `<div class="keys">${late ? key({ label: t('leg_late'), n: late, color: 'var(--mark)', hatch: true, act: 'none' }) : ''}${abuja}</div>`;
+    }
     else {
       const k = mapSeats(), list = k ? chamber(k, route.level === 'state' ? route.id : null) : db.states.filter(s => s.code !== 'FC'), of = k ? P.seatKey : P.govParty, raw = tally(list, of), parts = raw.filter(p => BIG.includes(p.party)), rest = raw.filter(p => !BIG.includes(p.party) && p.party !== 'vacant'), vac = raw.find(p => p.party === 'vacant'), mixed = k === 'house' ? Object.values(db.shapeSeats).filter(ids => twoParties(ids.map(i => db.seat[i])) && (route.level !== 'state' || db.seat[ids[0]].st === route.id)).length : 0;
       const act = route.level === 'state' ? 'none' : k ? 'party' : 'gov', cur = k ? ui.party : ui.gov, item = (p, label, color, hatch) => key({ key: p.party, label, n: p.n, color, act, hatch, on: cur === p.party, off: !inParty(p.party, cur) && !(p.party === 'other' && inParty(cur, 'other')) });
       h = head(k ? t(k) : t('gov_by_party')) + `<div class="keys">${parts.map(p => item(p, p.party, `var(--p-${partyKey(p.party)})`)).join('')}${rest.length ? item({ party: rest.length === 1 ? rest[0].party : 'other', n: rest.reduce((a, b) => a + b.n, 0) }, rest.length > 3 && phone() ? t('other') : rest.map(r => r.party).join(', '), 'var(--p-other)') : ''}${vac ? item(vac, t('vacant'), 'var(--mark)', true) : ''}${mixed ? key({ label: t('mixed'), n: mixed, color: 'var(--ink-3)', hatch: true, act: 'none' }) : ''}${k ? '' : abuja}</div>`;
     }
   } else if (ui.lens === 'system') h = head(t('lens_system'), t('lens_system_sub')) + `<div class="keys">${SYSTEMS.map(k => key({ key: k, label: t('l_' + k), n: db.countries.filter(c => system(c) === k).length, color: `var(--s-${k})`, hatch: k === 'military', act: 'system', on: ui.only === k, off: ui.only && ui.only !== k })).join('')}${sahara}</div>`;
-  else h = head(t('lens_' + ui.lens), t(`lens_${ui.lens}_sub`)) + (ui.lens === 'years' ? ramp(5, 'y', null, 'y') + `<div class="keys">${sahara}</div>` : ramp(4, 'e', null, 'e') + `<div class="keys"><button class="key${ui.bin != null && ui.bin !== -1 ? ' off' : ''}" data-act="bin" data-key="-1" aria-pressed="${ui.bin === -1}"><span class="sw hatch" style="--c:var(--mark)"></span><span>${t('eNone')}</span><span class="n num">${db.countries.filter(c => electionBin(c) < 0).length}</span></button>${sahara}</div>`);
+  else h = head(t('lens_' + ui.lens), t(`lens_${ui.lens}_sub`)) + (ui.lens === 'years' ? ramp(5, 'y', null, 'y') + `<div class="keys">${sahara}</div>` : ramp(4, 'e', null, 'e') + `<div class="keys"><button class="key${ui.bin != null && ui.bin !== -1 ? ' off' : ''}" data-act="bin" data-key="-1" aria-pressed="${ui.bin === -1}"><span class="sw hatch" style="--c:var(--mark)"></span><span>${t(db.countries.some(passed) ? 'eLate' : 'eNone')}</span><span class="n num">${db.countries.filter(c => electionBin(c) < 0).length}</span></button>${sahara}</div>`);
   $('#legend').innerHTML = h; $('#legend').classList.toggle('tight', inNg);
 }
 
@@ -133,7 +136,7 @@ const paint = {
   },
   states(code) {
     const s = db.state[code];
-    if (route.level === 'nigeria' && route.tab === 'elections') { const b = electionBin(s); return { color: b < 0 ? css.none : css['e' + b], dim: ui.bin != null && ui.bin !== b }; }
+    if (route.level === 'nigeria' && route.tab === 'elections') { const b = electionBin(s), late = passed(s); return { color: late ? css.mark : b < 0 ? css.none : css['e' + b], hatch: late, dim: ui.bin != null && ui.bin !== b }; }
     if (code === 'FC') return { color: css.none, dim: !!ui.gov }; // a minister, not a governor
     const p = s.governor.party; return { color: css['p-' + partyKey(p)], dim: !inParty(p, ui.gov) };
   },
@@ -161,7 +164,7 @@ function card(h) {
     const hog = c.headOfGovernment;
     return `<h3>${P.flag(c.iso2, 1)}${esc(L(c.name))}</h3><p class="who">${esc(c.headOfState.name)}</p><p style="margin-top:0">${esc(L(c.headOfState.title))}</p>${hog?.name ? `<p class="who">${esc(hog.name)}</p><p style="margin-top:0">${esc(L(hog.title))}</p>` : ''}<dl><dt>${t('lens_years')}</dt><dd>${dur(c.headOfState.inPowerSince || c.headOfState.since, today())}</dd><dt>${t('nextVote')}</dt><dd>${esc(P.nextText(c))}</dd></dl>`;
   }
-  if (h.layer === 'states') { const s = db.state[h.id], fc = h.id === 'FC'; return `<h3>${esc(L(s.name))}</h3><p class="who">${esc(s.governor.name)}</p><p style="margin-top:0">${fc ? t('minister') : t('governor')}</p>${s.governor.party ? `<div class="chips">${P.party(s.governor.party)}</div>` : ''}<dl>${s.deputy?.name ? `<dt>${t('deputy')}</dt><dd>${esc(s.deputy.name)}</dd>` : ''}<dt>${t('senate')}</dt><dd>${chamber('senate', h.id).length}</dd><dt>${t('houseShort')}</dt><dd>${chamber('house', h.id).length}</dd>${s.nextElection?.date ? `<dt>${t('nextVote')}</dt><dd>${esc(P.nextText(s))}</dd>` : ''}</dl>`; }
+  if (h.layer === 'states') { const s = db.state[h.id], fc = h.id === 'FC'; return `<h3>${esc(L(s.name))}</h3><p class="who">${esc(s.governor.name)}</p><p style="margin-top:0">${fc ? t('minister') : t('governor')}</p>${s.governor.party ? `<div class="chips">${P.party(s.governor.party)}</div>` : ''}<dl>${s.deputy?.name ? `<dt>${P.agree('deputy', s.deputy.title)}</dt><dd>${esc(s.deputy.name)}</dd>` : ''}<dt>${t('senate')}</dt><dd>${chamber('senate', h.id).length}</dd><dt>${t('houseShort')}</dt><dd>${chamber('house', h.id).length}</dd>${s.nextElection?.date ? `<dt>${t('nextVote')}</dt><dd>${esc(P.nextText(s))}</dd>` : ''}</dl>`; }
   return (db.shapeSeats[h.id] || [h.id]).map(i => seatCard(db.seat[i])).join('<hr style="border:0;border-top:1px solid var(--line);margin:8px 0">');
 }
 let lastTip = '';
@@ -191,12 +194,12 @@ function zoomed() {
 // ---- phone sheet
 const sheet = {
   at: 'half', px(k) { return k === 'peek' ? 132 : k === 'half' ? Math.round(innerHeight * 0.42) : innerHeight - 60; },
-  to(k) { this.at = k; document.body.dataset.sheet = k; root.style.setProperty('--sheet', this.px(k) + 'px'); $('#grip').setAttribute('aria-expanded', k === 'full'); inset(); },
+  to(k) { this.at = k; document.body.dataset.sheet = k; root.style.setProperty('--sheet', this.px(k) + 'px'); $('#grip').setAttribute('aria-expanded', k === 'full'); inset(true); },
 };
-function inset() {
+function inset(recentre) {
   if (!scene) return; keepOut(); const inNg = ['nigeria', 'state'].includes(route.level), key = $('#legend').offsetHeight, low = innerHeight < 480, under = $('.sub').getBoundingClientRect().bottom;
-  if (phone()) { const s = Math.min(sheet.px(sheet.at), sheet.px('half')); scene.setInset(low ? { top: under + 4, right: 0, bottom: s, left: $('#legend').offsetWidth + 16 } : { top: under + 4, right: 0, bottom: s + key + 14, left: 0 }); } // held sideways, the key stands beside the map
-  else scene.setInset({ top: low || ui.flat ? under : 60, right: (parseFloat(getComputedStyle(root).getPropertyValue('--panel')) || 0) + 24, bottom: inNg || low ? key + 28 : 12, left: 0 });
+  if (phone()) { const s = Math.min(sheet.px(sheet.at), sheet.px('half')); scene.setInset(low ? { top: under + 4, right: 0, bottom: s, left: $('#legend').offsetWidth + 16 } : { top: under + 4, right: 0, bottom: s + key + 14, left: 0 }, recentre); } // held sideways, the key stands beside the map
+  else scene.setInset({ top: low || ui.flat ? under : 60, right: (parseFloat(getComputedStyle(root).getPropertyValue('--panel')) || 0) + 24, bottom: inNg || low ? key + 28 : 12, left: 0 }, recentre);
 }
 /** The key has changed size: measure again, and if the camera is still ours, frame the subject in the room that is left. */
 function refit() { const was = JSON.stringify(scene?.insetWant); inset(); if (scene?.own && JSON.stringify(scene.insetWant) !== was) scene.frame(here(), 600); }
@@ -247,7 +250,7 @@ document.addEventListener('click', e => {
   if (d.go) { if (phone() && b.closest('#panel') && sheet.at === 'full') sheet.to('half'); go(d.go, { back: b.matches('.back') }); }
   else if (d.act) acts[d.act]?.(d.key);
   else if (d.lens) { setLens(d.lens); if (phone() && sheet.at === 'full') sheet.to('half'); }
-  else if (d.view) { ui.flat = d.view === '2d'; store.set('view', d.view); scene?.setFlat(ui.flat); chrome(); if (scene && ['africa', 'world'].includes(route.level)) scene.frame(route.level, 1500); }
+  else if (d.view) { ui.flat = d.view === '2d'; store.set('view', d.view); scene?.setFlat(ui.flat); chrome(); inset(true); if (scene && ['africa', 'world'].includes(route.level)) scene.frame(route.level, 1500); }
   else if (d.lang && d.lang !== lang) { setLang(d.lang); store.set('lang', lang); lastTip = ''; hideTip(); buildIndex(); redraw(); chrome(); refit(); scene?.setNames(names); }
 });
 body.addEventListener('input', e => { if (e.target.dataset.filter) filter(e.target); });
@@ -267,7 +270,7 @@ document.addEventListener('pointermove', e => {
 document.addEventListener('pointerleave', e => { if (e.pointerType !== 'touch') hideTip(); });
 $('#mode').addEventListener('click', () => window.setMode(root.dataset.mode === 'dark' ? 'light' : 'dark'));
 new MutationObserver(theme).observe(root, { attributes: true, attributeFilter: ['data-mode'] });
-addEventListener('resize', () => { legend(); sheet.to(sheet.at); });
+addEventListener('resize', () => { keepFocus(legend); sheet.to(sheet.at); });
 addEventListener('keydown', e => {
   const typing = /INPUT|TEXTAREA/.test(document.activeElement?.tagName || '');
   if ((e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase() === 'k') { e.preventDefault(); $('#search').classList.add('open'); $('#q').focus(); }

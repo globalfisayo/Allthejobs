@@ -16,8 +16,10 @@ export class View {
     this.lon = -70; this.lat = 6; this.dist = 5; this.tilt = 0; this.k = 1; // current camera
     this.flat = false; this.userTilt = 0;
     this.w = this.h = 1; this.inset = { top: 0, right: 0, bottom: 0, left: 0 };
-    this.vel = null; this.fly = null; this.morph = null; this.matrices();
+    this.vel = null; this.fly = null; this.morph = null; this.home = null; this.land = 0; this.matrices();
   }
+  /** How high the land stands above the sea just now (it is drawn flatter close up). */
+  get lift() { return (Math.min(this.dist, 2.6) / 2.6) * this.land; }
   get maxDist() { return this.flat ? Math.max(this.h < 480 ? 8 : 5, 11 / Math.max(0.6, this.w / this.h)) : Math.max(6, this.worldDist); }
 
   resize(w, h, inset) { this.w = w; this.h = h; if (inset) this.inset = inset; }
@@ -94,16 +96,25 @@ export class View {
 
   setCentre(lon, lat) { this.lon = wrap(lon); const m = this.flat ? 78 : 85; this.lat = clamp(lat, -m, m); }
 
+  /** Where zooming out leads back to: Africa, or the place a map seen from afar was turned to by hand. */
+  get base() { return this.home || (this.flat ? [12, 12] : [17, 2]); }
+  /** The centre was moved by hand (or by the idle spin) from (lon, lat): seen from afar, the way back moves with it. */
+  carry(lon, lat) {
+    if (this.dist < this.worldDist * (this.flat ? 0.45 : 0.25)) return;
+    const b = this.base; this.home = [wrap(b[0] + this.lon - lon), clamp(b[1] + this.lat - lat, -85, 85)];
+  }
+
   pan(dx, dy) {
-    const s = this.perPixel / RAD;
+    const s = this.perPixel / RAD, { lon, lat } = this;
     this.setCentre(this.lon - (dx * s) / Math.max(0.3, Math.cos(this.lat * RAD) * this.k + (1 - this.k)), this.lat + (dy * s * lerp(Math.cos(0.8 * this.lat * RAD), 1, this.k)) / Math.max(0.5, Math.cos(this.tilt)));
+    this.carry(lon, lat);
   }
 
   /** Change the camera, then put the ground that was under (x, y) back there. */
   pin(x, y, change) {
-    this.matrices(); const was = this.unproject(x, y); change(); this.matrices();
+    this.matrices(); const was = this.unproject(x, y, this.lift); change(); this.matrices();
     if (was) for (let i = 0; i < 3; i++) {
-      const now = this.unproject(x, y); if (!now) break;
+      const now = this.unproject(x, y, this.lift); if (!now) break;
       this.setCentre(this.lon + wrap(was[0] - now[0]), this.lat + was[1] - now[1]); this.matrices();
     }
   }
@@ -115,7 +126,7 @@ export class View {
     const zoom = () => { this.dist = clamp(was * factor, 0.012, this.maxDist); this.tilt = clamp(this.autoTilt() + this.userTilt, 0, 65 * RAD); };
     if (was * factor < (out ? free : this.flat ? Infinity : full)) return this.pin(x, y, zoom);
     zoom();
-    const [lon, lat] = this.flat ? [12, 12] : [17, 2], dl = wrap(lon - this.lon);
+    const [lon, lat] = this.base, dl = wrap(lon - this.lon);
     if (out && was < full && Math.abs(dl) < 80) { const t = Math.min(1, Math.log(this.dist / was) / Math.log(full / was)); this.setCentre(this.lon + dl * t, lerp(this.lat, lat, t)); }
     this.matrices();
   }
@@ -144,7 +155,7 @@ export class View {
   }
 
   flyTo({ lon = this.lon, lat = this.lat, dist = this.dist }, ms = 1300) {
-    this.vel = null; this.userTilt = 0;
+    this.vel = this.home = null; this.userTilt = 0;
     const d = { lon: this.lon, lat: this.lat, dist: this.dist, tilt: this.tilt };
     const dl = wrap(lon - d.lon), gap = Math.hypot(dl * Math.cos(lat * RAD), lat - d.lat) * RAD;
     const hump = clamp(Math.log(1 + gap / Math.max(d.dist, dist)) * 0.7, 0, 1.1);

@@ -55,7 +55,7 @@ export class Scene {
   setPaint(paint) { Object.assign(this.paint, paint); this.refresh(); }
 
   /** level: { name: world|africa|country|nigeria|state, id, seats: null|'senate'|'house' } */
-  setLevel(level) { this.level = level; if (level.seats) this.seatLayer(level.seats); this.hot = this.seen = this.hotSeats = null; this.over = false; this.refresh(); this.labelSet(); }
+  setLevel(level) { this.level = level; this.view.land = ['nigeria', 'state'].includes(level.name) ? STATE : LAND; if (level.seats) this.seatLayer(level.seats); this.hot = this.seen = this.hotSeats = null; this.over = false; this.refresh(); this.labelSet(); }
   setHot(hit) { const k = h => (h ? h.layer + h.id : ''); if (k(hit) === k(this.hot)) return; this.hot = hit; this.refresh(); }
   /** Seats to lift on the map while their row or dot is hovered in the panel. */
   setHotSeats(ids) { this.hotSeats = ids && new Set(ids); this.refresh(); }
@@ -181,7 +181,7 @@ export class Scene {
     if (this.still.matches) ms = 0;
     const v = this.view; v.inset = { ...this.insetWant }; this.due = false; this.framed = which; this.own = true; // own: nobody has moved the camera since
     if (which === 'world') { const w = v.flat ? { lon: 12, lat: 12 } : { lon: 17, lat: 8 }; v.flyTo({ ...w, dist: v.worldDist }, ms); }
-    else if (which === 'africa') { const small = v.h - v.inset.top - v.inset.bottom < 300, f = v.fit(AFRICA, v.flat ? 1.04 : small ? 1.02 : 1.24); // where room is short, Africa gets it rather than the rest of the globe
+    else if (which === 'africa') { const room = v.h - v.inset.top - v.inset.bottom, f = v.fit(AFRICA, v.flat ? 1.04 : Math.min(1.24, Math.max(1.02, room / 294))); // where room is short, Africa gets it rather than the rest of the globe; more room never makes it smaller
       v.flyTo(v.flat ? f : { lon: 17, lat: 2, dist: Math.min(f.dist, v.worldDist) }, ms); }
     else {
       const f = this.byId.get(which); if (!f) return;
@@ -202,11 +202,12 @@ export class Scene {
     const v = this.view; if (v.flat === flat) return;
     v.setFlat(flat, this.still.matches ? 0 : 1500); this.wake();
   }
-  setInset(i) { this.insetWant = i; if (!this.ready || this.still.matches) this.moveInset({ ...i }); this.wake(); }
+  /** recentre: the window or the sheet has changed, so what was in the middle belongs in the middle of the new room */
+  setInset(i, recentre = false) { this.insetWant = i; this.recentre = recentre; if (!this.ready || this.still.matches) this.moveInset({ ...i }); this.wake(); }
   /** The part of the screen the map may use has changed. A map you placed by hand stays put under the pointer. */
   moveInset(i) {
     const v = this.view, set = () => { v.inset = this.inset = i; }, close = v.flat || v.dist < 1.6;
-    if (this.ready && close && !this.own && !v.fly) v.pin(...(this.at || [v.w / 2, v.h / 2]), set); else set();
+    if (this.ready && !this.recentre && close && !this.own && !v.fly) v.pin(...(this.at || [v.w / 2, v.h / 2]), set); else set();
   }
   zoom(factor) { this.own = false; if (this.still.matches) { const v = this.view; v.zoomAt(factor, ...(this.at = this.middle())); this.wake(); this.zoomEnd(); } else { this.goal += Math.log(factor); this.at = this.middle(); this.wake(); } this.hold(); }
   middle() { const { w, h } = this.view, i = this.insetWant; return [(i.left + w - i.right) / 2, (i.top + h - i.bottom) / 2]; }
@@ -240,7 +241,7 @@ export class Scene {
       const wait = this.idleAt - now;
       if (wait <= 0) { // slower while Africa faces you
         const far = Math.min(1, Math.abs(wrap(v.lon - 17)) / 90); this.pace = (this.pace || 0) + (1 - (this.pace || 0)) * Math.min(1, dt / 900);
-        v.setCentre(v.lon + (dt / 1000) * (1.6 + 8 * far * far) * this.pace, v.lat); busy = true;
+        const { lon, lat } = v; v.setCentre(lon + (dt / 1000) * (1.6 + 8 * far * far) * this.pace, lat); v.carry(lon, lat); busy = true;
       } else { this.pace = 0; clearTimeout(this.nap); this.nap = setTimeout(() => this.wake(), wait + 20); }
     } else this.pace = 0;
     v.step(dt); v.matrices();
@@ -295,7 +296,7 @@ export class Scene {
       if (this.tilting) { if (!v.flat) v.userTilt = Math.max(-v.autoTilt(), Math.min(65 * RAD - v.autoTilt(), v.userTilt + (q[1] - p[1]) * 0.005)); }
       else {
         v.matrices(); const from = grab(...q), to = from && grab(...p);
-        if (to) v.setCentre(v.lon + wrap(from[0] - to[0]), v.lat + from[1] - to[1]); else v.pan(p[0] - q[0], p[1] - q[1]);
+        if (to) { const { lon, lat } = v; v.setCentre(v.lon + wrap(from[0] - to[0]), v.lat + from[1] - to[1]); v.carry(lon, lat); } else v.pan(p[0] - q[0], p[1] - q[1]);
       }
       trail.push([...p, e.timeStamp]); if (trail.length > 6) trail.shift(); this.wake();
     });
