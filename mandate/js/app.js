@@ -256,7 +256,7 @@ document.addEventListener('click', e => {
 body.addEventListener('input', e => { if (e.target.dataset.filter) filter(e.target); });
 // On a phone the keyboard takes half the screen: give the list the other half.
 body.addEventListener('focusin', e => { if (!phone() || !e.target.dataset.filter || sheet.at === 'full') return; sheet.to('full'); setTimeout(() => e.target.scrollIntoView({ block: 'start' }), 60); });
-body.addEventListener('scroll', hideTip, { passive: true });
+body.addEventListener('scroll', () => { if (!scene?.over) hideTip(); }, { passive: true }); // a card about the map is not the panel's to hide
 // Rows, dots and the map light each other up.
 document.addEventListener('pointermove', e => {
   if (e.pointerType === 'touch') return; const el = e.target;

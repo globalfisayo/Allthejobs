@@ -5,7 +5,7 @@ const server = http.createServer((q, a) => { let u = decodeURIComponent(q.url.sp
 
 const at = (p, layer, id) => p.evaluate(([l, i]) => { const s = mandate.scene, f = s.byId.get(l + ':' + i), a = s.where(l, f), q = s.view.project(a.lon, a.lat, s.view.lift); return [q.x, q.y]; }, [layer, id]);
 const centre = p => p.evaluate('[mandate.scene.view.lon, mandate.scene.view.lat]');
-const rest = p => p.waitForFunction('!mandate.scene.view.moving && !mandate.scene.goal', null, { timeout: 30000 });
+const rest = p => p.waitForFunction('!mandate.scene.view.moving && !mandate.scene.goal && (!mandate.scene.raf || mandate.scene.spin)', null, { timeout: 30000 }); // standing still, and drawn
 const h2 = p => p.locator('#body h2').innerText();
 
 const tests = {
@@ -35,7 +35,7 @@ const tests = {
     await p.click('[data-view="3d"]'); await rest(p); assert.equal(await p.evaluate('mandate.scene.view.k'), 1);
   },
   async nigeria(p) { // states, chambers, party filter, seats, search
-    await p.evaluate("mandate.go('#nga')"); await rest(p); await p.mouse.move(...await at(p, 'states', 'KN')); await p.waitForTimeout(150); assert.match(await p.locator('#tip.on').innerText(), /Kano/);
+    await p.evaluate("mandate.go('#nga')"); await rest(p); await p.mouse.move(...await at(p, 'states', 'KN')); await p.waitForTimeout(150); await p.evaluate("document.querySelector('#body').dispatchEvent(new Event('scroll'))"); assert.equal(await p.locator('#tip.on').count(), 1, 'a panel still scrolling leaves the card of the map alone'); assert.match(await p.locator('#tip.on').innerText(), /Kano/);
     await p.mouse.down(); await p.mouse.up(); await rest(p); assert.equal(await h2(p), 'Kano'); assert.equal(await p.locator('#body [id^="seat-KN-S"]').count(), 3);
     await p.click('#body [data-act=chamber][data-key=house]'); assert.equal(await p.locator('#body [id^="seat-KN-H"]').count(), 24);
     await p.mouse.move(...await at(p, 'house', 'KN-H05')); await p.waitForTimeout(150); assert((await p.locator('#tip.on').innerText()).length > 10);
@@ -190,6 +190,7 @@ const tests = {
   async dots(p) { // in the time-in-power chart, pointing at a dot names that dot
     await p.evaluate("mandate.go('#ken')"); await p.locator('.strip').scrollIntoViewIfNeeded(); await p.waitForTimeout(400);
     const wrong = await p.evaluate(async () => { const { stripAt } = await import('./js/charts.js'), s = document.querySelector('.strip'); return [...s.querySelectorAll('[data-iso]')].filter(c => { const r = c.getBoundingClientRect(); return stripAt(s, Math.round(r.x + r.width / 2), Math.round(r.y + r.height / 2))?.iso3 !== c.dataset.iso; }).length; }); assert.equal(wrong, 0); assert.equal(await p.locator('.strip [data-iso]').count(), 54);
+    const b = await p.locator('.strip [data-iso=KEN]').boundingBox(); await p.mouse.move(b.x - 30, b.y); await p.mouse.move(b.x + b.width / 2, b.y + b.height / 2); assert.equal(await p.locator('#tip.on').count(), 1); await p.evaluate("document.querySelector('#body').dispatchEvent(new Event('scroll'))"); assert.equal(await p.locator('#tip.on').count(), 0, 'scrolling the panel hides its own cards');
   },
   async time(p) { // one length of time is never told two ways
     const r = await p.evaluate(async () => { const { dur, yearsBetween, cut } = await import('./js/i18n.js'); return [dur('2026-12-08', '2027-02-06'), dur('2026-12-07', '2027-02-06'), dur('2026-12-06', '2027-02-06'), dur('2007-05-29', '2010-05-05'), ...[['2011-01-02', '2026-12-23'], ['2017-01-20', '2026-12-23'], ['2025-12-23', '2026-12-23'], ['2020-12-23', '2026-12-23']].map(([a, b]) => cut(yearsBetween(a, b)))]; });
