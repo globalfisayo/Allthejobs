@@ -9,6 +9,9 @@ taxonomies of work: Canada's **NOC 2021** and the UK's **SOC 2020**.
 > Also hosted in this repo: **[Touch Map · K3](touchmap/)**, an offline touch-mapping
 > web app for iPad and phone (stopwatch, K3 category framework, live analysis, Excel export).
 > See [`touchmap/README.md`](touchmap/README.md).
+>
+> And **[Mandate](mandate/)**, a 3D globe of who governs, since when and until when: 54 African countries,
+> with every governor, senator and representative in Nigeria. See [`mandate/README.md`](mandate/README.md).
 
 ## What grows here
 
